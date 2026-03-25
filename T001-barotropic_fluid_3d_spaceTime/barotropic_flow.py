@@ -9,13 +9,13 @@ import scipy.sparse.linalg as la
 # Domain
 X0 = [0., 1.];
 X1 = [0., 1.];
-T = 0.005;
+T = 0.01;
 # Number of elements
 N = 1;
 M = 1;
-Ndt = 500;
+Ndt = 700;
 # Polynomial degree
-p_xy = 5;
+p_xy = 3;
 p_t = 1;
 p_hiDOP = p_xy + 6;
 
@@ -35,7 +35,7 @@ tol = 1e-6;
 max_iter = 100;
 
 # Transfinite mapping parameters
-mapping_parms = (0.25,);
+mapping_parms = (0.,);
 
 def Phi(xi, eta, tau, X0, X1, T, Kx, Ky, c, i, j):
 	q = T*(1 + tau)/2;
@@ -63,19 +63,23 @@ msh.transfiniteMesh();
 msh.plotMesh();
 # plt.show();
 
-E10x, E10y, E10xy = sem.E10_xy();
+E10xy = sem.E10_xy();
 E10_t = sem.E10_t();
-N_pi = sem.N_p();
-N_f = sem.N_f();
+tEgamma0T = sem.tEgamma0T();
+Egamma0 = sem.Egamma0();
 
+M1_t = rho*sem.massMatrix(1, hiDOP = True);
 M1inv_t = 1/rho*sem.massMatrix(1, inv = True, hiDOP = True);
 psi0 = sem.k_formBasis(0, msh.xi_hiDOP, msh.eta_hiDOP, msh.tau_hiDOP);
 psi_u, psi_v, psi_t = sem.k_formBasis(1, msh.xi_hiDOP, msh.eta_hiDOP, msh.tau_hiDOP);
 
 phi_x0, phi_y0 = msh.x[:, :, :, 0].T.flatten(), msh.y[:, :, :, 0].T.flatten();
-phi_x0 = np.concatenate((phi_x0, phi_x0));
-phi_y0 = np.concatenate((phi_y0, phi_y0));
+phi_x0 = np.tile(phi_x0, msh.p_t + 1);
+phi_y0 = np.tile(phi_y0, msh.p_t + 1);
 pi_x0, pi_y0 = np.zeros(msh.nNodes), np.zeros(msh.nNodes);
+# R = (np.sqrt((msh.x[:, :, :, 0].T.flatten() - 0.5)**2 + (msh.y[:, :, :, 0].T.flatten() - 0.5)**2));
+# R = np.where(R == 0, 1, R)
+# pi_x0, pi_y0 = 0.01*M1_t@((msh.y[:, :, :, 0].T.flatten() - 0.5)), 0.01*M1_t@(-(msh.x[:, :, :, 0].T.flatten() - 0.5));
 
 D_phi_x_guess = E10xy@phi_x0;
 D_phi_y_guess = E10xy@phi_y0;
@@ -89,7 +93,8 @@ det_J0 = Dx_phi_x_guess_r*Dy_phi_y_guess_r - Dx_phi_y_guess_r*Dy_phi_x_guess_r;
 
 phi_x, phi_y = np.zeros(((msh.p_t + 1)*msh.nNodes, Ndt + 1)), np.zeros(((msh.p_t + 1)*msh.nNodes, Ndt + 1));
 phi_x[:, 0], phi_y[:, 0] = phi_x0, phi_y0;
-pi_x, pi_y = np.zeros((msh.nNodes, Ndt + 1)), np.zeros((msh.nNodes, Ndt + 1));
+pi_x, pi_y = np.zeros(((msh.p_t + 1)*msh.nNodes, Ndt + 1)), np.zeros(((msh.p_t + 1)*msh.nNodes, Ndt + 1));
+pi_x[:msh.nNodes, 0], pi_y[:msh.nNodes, 0] = pi_x0, pi_y0;
 u_x, u_y = np.zeros(((msh.p_t)*msh.nNodes, Ndt + 1)), np.zeros(((msh.p_t)*msh.nNodes, Ndt + 1));
 pressure_r = np.zeros((Ndt + 1, *det_J0.shape));
 pressure_r[0, ...] = P_ref*(1/det_J0)**gamma;
@@ -99,7 +104,7 @@ for t_idx in range(Ndt):
 	resd = 1;
 	while iteration < max_iter and resd > tol:
 		iteration += 1;
-		print(f't: {t_idx*T:0.2f}, Iteration: {iteration}, residual: {resd:0.4e}', end = '\r');
+		print(f't = {(t_idx + 1)*T:0.4f},		Iteration: {iteration},		residual: {resd:0.4e}', end = '\r');
 		P_W = P_ref*(1/det_J0)**gamma - P_env;
 
 		H_xy = sem.pressureHodge(psi_u, psi_v, P_W*msh.detJ_hiDOP*msh.J_hiDOP[:, -1, ...], msh.wx_hiDOP, msh.wy_hiDOP, msh.wt_hiDOP);
@@ -113,35 +118,18 @@ for t_idx in range(Ndt):
 		
 		sys = sp.bmat([[M1inv_t, None, -E10_t, None, None, None], \
 					   [None, M1inv_t, None, -E10_t, None, None], \
-					   [E10_t.T, None, None, DP_x, N_pi, None], \
-					   [None, E10_t.T, DP_y, None, None, N_pi], \
-					   [None, None, N_f, None, None, None], \
-					   [None, None, None, N_f, None, None]], format = 'csr');
+					   [E10_t.T, None, None, DP_x, tEgamma0T, None], \
+					   [None, E10_t.T, DP_y, None, None, tEgamma0T], \
+					   [None, None, Egamma0, None, None, None], \
+					   [None, None, None, Egamma0, None, None]], format = 'csr');
+		
+		rhs = np.concatenate((np.zeros(2*msh.p_t*msh.nNodes), pi_x[:, t_idx], pi_y[:, t_idx], phi_x[msh.p_t*msh.nNodes:, t_idx], phi_y[msh.p_t*msh.nNodes:, t_idx]));
 
-		slice_mom_xic = 6*msh.nNodes;
-		slice_mom_yic = 8*msh.nNodes;
+		solution = la.spsolve(sys, rhs);
 
-		pi_x_rhs_ic = sys[:, slice_mom_xic:slice_mom_xic + msh.nNodes]@pi_x[:, t_idx];
-		pi_y_rhs_ic = sys[:, slice_mom_yic:slice_mom_yic + msh.nNodes]@pi_y[:, t_idx];
-
-		cols_to_delete = (list(range(slice_mom_xic, slice_mom_xic + msh.nNodes)) +
-							list(range(slice_mom_yic, slice_mom_yic + msh.nNodes)));
-
-		rhs_fm_ic = np.concatenate((np.zeros(6*msh.nNodes), phi_x[msh.nNodes:, t_idx], phi_y[msh.nNodes:, t_idx]));
-
-		fix_cols = np.r_[slice_mom_xic:slice_mom_xic + msh.nNodes,
-                 slice_mom_yic:slice_mom_yic + msh.nNodes]
-		free_mask = np.ones(sys.shape[1], dtype=bool)
-		free_mask[fix_cols] = False
-		square_sys = sys[:, free_mask]
-
-		rhs = -pi_x_rhs_ic - pi_y_rhs_ic + rhs_fm_ic;
-
-		solution = la.spsolve(square_sys, rhs);
-
-		pi_new = solution[:2*msh.nNodes];
-		phi_x_new = solution[2*msh.nNodes:4*msh.nNodes];
-		phi_y_new = solution[4*msh.nNodes:6*msh.nNodes];
+		# pi_new = solution[:2*msh.nNodes];
+		phi_x_new = solution[2*msh.p_t*msh.nNodes:2*msh.p_t*msh.nNodes + (msh.p_t + 1)*msh.nNodes];
+		phi_y_new = solution[2*msh.p_t*msh.nNodes + (msh.p_t + 1)*msh.nNodes:2*msh.p_t*msh.nNodes + 2*(msh.p_t + 1)*msh.nNodes];
 
 		D_phi_x_new = E10xy@phi_x_new;
 		D_phi_y_new = E10xy@phi_y_new;
@@ -156,8 +144,8 @@ for t_idx in range(Ndt):
 		resd = np.linalg.norm(det_J_new - det_J0);
 		det_J0 = det_J_new.copy();
 
-	pi_x[:, t_idx + 1] = solution[6*msh.nNodes:7*msh.nNodes].copy();
-	pi_y[:, t_idx + 1] = solution[7*msh.nNodes:].copy();
+	pi_x[:msh.nNodes, t_idx + 1] = solution[2*msh.p_t*msh.nNodes + 2*(msh.p_t + 1)*msh.nNodes:2*msh.p_t*msh.nNodes + 2*(msh.p_t + 1)*msh.nNodes + msh.nNodes].copy();
+	pi_y[:msh.nNodes, t_idx + 1] = solution[2*msh.p_t*msh.nNodes + 2*(msh.p_t + 1)*msh.nNodes + msh.nNodes:].copy();
 	u_x[:, t_idx + 1] = E10_t@phi_x_new;
 	u_y[:, t_idx + 1] = E10_t@phi_y_new;
 	phi_x[:, t_idx + 1] = phi_x_new.copy();
@@ -176,33 +164,18 @@ u_y_r = sem.reconstruct(u_y, psi_t);
 # ============================================================================
 from matplotlib.animation import FuncAnimation
 
-# Create figure with 3 subplots
-# fig, axes = plt.subplots(111)
 fig = plt.figure();
 ax = fig.add_subplot(111);
 
-# Initialize scatter plots
-scatter_current = ax.scatter([], [], c=[], s=10)
-# quiv = axes[2].quiver([], [], [], [], angles='xy', scale_units='xy', scale=10, animated=False)
-
-# Configure all axes
-# for ax, title in zip(axes, ['Current Position', 'Displacement at Reference', 'Displacement Vectors']):
-ax.set_xlim(X0[0] - 0.15, X0[1] + 0.15)
-ax.set_ylim(X1[0] - 0.15, X1[1] + 0.15)
-ax.set_aspect('equal')
-ax.set_xlabel('x')
-ax.set_ylabel('y')
-# ax.set_title(title)
-
-# Add colorbars
-# cbar0 = fig.colorbar(scatter_current, ax=ax)
-# cbar0.set_label('Displacement Magnitude')
-# cbar1 = fig.colorbar(scatter_ref, ax=axes[1])
-# cbar1.set_label('Displacement Magnitude')
+ax.set_xlim(X0[0] - 0.25, X0[1] + 0.25);
+ax.set_ylim(X1[0] - 0.25, X1[1] + 0.25);
+ax.set_aspect('equal');
+ax.set_xlabel(r'$x$');
+ax.set_ylabel(r'$y$');
 
 # Time text
-time_text_obj = fig.text(0.5, 0.02, '', ha='center', fontsize=14, weight='bold')
-fig.tight_layout(rect=[0, 0.03, 1, 1])
+time_text_obj = fig.text(0.25, 0.02, '', ha = 'center', fontsize = 10);
+# fig.tight_layout(rect=[0, 0.03, 1, 1])
 
 def update_frame(frame):
 	"""Update animation frame."""
@@ -218,28 +191,27 @@ def update_frame(frame):
 
 	u_mag = np.sqrt(u_x_curr**2 + u_y_curr**2);
 	# Clear axes for redraw
-	ax.clear()
+	ax.clear();
 
 	# Plot 1: Current flowmap positions
 	ax.contourf(np.hstack(x_curr), np.hstack(y_curr), np.hstack(pressure_r_curr), levels = 50, cmap = 'inferno', alpha = 0.6)
-	sc0 = ax.scatter(x_curr, y_curr, s = 15, c = u_mag, cmap = 'viridis', edgecolor = 'k', alpha = 1.0);
-	q0 = ax.quiver(x_curr.flatten(), y_curr.flatten(), u_x_curr.flatten(), u_y_curr.flatten(), angles = 'xy', scale_units = 'xy', scale = 10, color = 'red');
-	ax.set_xlim(X0[0] - 0.5, X0[1] + 0.5)
-	ax.set_ylim(X1[0] - 0.5, X1[1] + 0.5)
-	ax.set_aspect('equal')
-	ax.set_xlabel('x')
-	ax.set_ylabel('y')
+	ax.scatter(x_curr, y_curr, s = 15, c = u_mag, cmap = 'viridis', edgecolor = 'k', alpha = 1.0);
+	ax.quiver(x_curr.flatten(), y_curr.flatten(), u_x_curr.flatten(), u_y_curr.flatten(), angles = 'xy', scale_units = 'xy', color = 'red');
+	ax.set_xlim(X0[0] - 0.25, X0[1] + 0.25);
+	ax.set_ylim(X1[0] - 0.25, X1[1] + 0.25);
+	ax.set_aspect('equal');
+	ax.set_xlabel(r'$x$');
+	ax.set_ylabel(r'$y$');
 
 	# Update time text
-	current_time = t_idx * T
-	time_text_obj.set_text(f'Time: {current_time:.2f} s | Frame: {t_idx}')
+	current_time = t_idx*T;
+	time_text_obj.set_text(r'$t = {:.2f} s$'.format(current_time));
 
 	return fig,
 
 # Create animation
 print("Creating flowmap animation...")
-anim = FuncAnimation(fig, update_frame, frames=Ndt, 
-                    interval=50, repeat=True)
+anim = FuncAnimation(fig, update_frame, frames = Ndt, interval = 50, repeat = True);
 
 # Save animation
 # try:

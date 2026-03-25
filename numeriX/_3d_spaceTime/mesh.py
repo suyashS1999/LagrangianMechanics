@@ -155,7 +155,7 @@ class mesh3dspaceTimeTransfinite():
 		ax.set_xlabel(r'$x$');
 		ax.set_ylabel(r'$y$');
 		ax.set_zlabel(r'$t$');
-		ax.set_aspect('equal');
+		# ax.set_aspect('equal');
 		# ax.set_axis_off();
 		return ax;
 

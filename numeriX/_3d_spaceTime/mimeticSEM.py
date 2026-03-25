@@ -133,93 +133,44 @@ class SEM3DspaceTime():
 		E10y = sp.block_diag(([LB]*(self.p_t + 1)), format = 'csr');
 
 		E10_xy = sp.vstack((E10x, E10y), format = 'csr');
-		return E10x, E10y, E10_xy;
+		return E10_xy;
 
-	def N_p(self):
-		start = np.zeros(((self.p_t + 1)*self.mesh.nNodes_per_elem, self.mesh.nNodes_per_elem), dtype = int);
-		end = np.zeros(((self.p_t + 1)*self.mesh.nNodes_per_elem, self.mesh.nNodes_per_elem), dtype = int);
+	# def N_p(self):
+	# 	start = np.zeros(((self.p_t + 1)*self.mesh.nNodes_per_elem, self.mesh.nNodes_per_elem), dtype = int);
+	# 	end = np.zeros(((self.p_t + 1)*self.mesh.nNodes_per_elem, self.mesh.nNodes_per_elem), dtype = int);
 
-		start[:self.mesh.nNodes_per_elem, ...] = -np.eye(self.mesh.nNodes_per_elem);
-		end[-self.mesh.nNodes_per_elem:, ...] = np.eye(self.mesh.nNodes_per_elem);
+	# 	start[:self.mesh.nNodes_per_elem, ...] = -np.eye(self.mesh.nNodes_per_elem);
+	# 	end[-self.mesh.nNodes_per_elem:, ...] = np.eye(self.mesh.nNodes_per_elem);
 
-		N_p = sp.csr_matrix(np.hstack((start, end)));
-		return N_p;
+	# 	N_p = sp.csr_matrix(np.hstack((start, end)));
+	# 	return N_p;
 
-	def N_f(self, which = None):
-		if which is None:
-			return sp.hstack((sp.eye(self.mesh.nNodes_per_elem, format = 'csr'), 0*sp.eye(self.mesh.nNodes_per_elem, format = 'csr')));
+	# def N_f(self, which = None):
+	# 	if which is None:
+	# 		return sp.hstack((sp.eye(self.mesh.nNodes_per_elem, format = 'csr'), 0*sp.eye(self.mesh.nNodes_per_elem, format = 'csr')));
 
-		N_f = np.zeros((self.mesh.nNodes_per_elem, (self.p_t + 1)*self.mesh.nNodes_per_elem));
+	# 	N_f = np.zeros((self.mesh.nNodes_per_elem, (self.p_t + 1)*self.mesh.nNodes_per_elem));
 
-		if which == 'start':
-			N_f[:, :self.mesh.nNodes_per_elem] = np.eye(self.mesh.nNodes_per_elem);
-		elif which == 'end':
-			N_f[:, -self.mesh.nNodes_per_elem:] = np.eye(self.mesh.nNodes_per_elem);
+	# 	if which == 'start':
+	# 		N_f[:, :self.mesh.nNodes_per_elem] = np.eye(self.mesh.nNodes_per_elem);
+	# 	elif which == 'end':
+	# 		N_f[:, -self.mesh.nNodes_per_elem:] = np.eye(self.mesh.nNodes_per_elem);
 		
-		return sp.csr_matrix(N_f, format = 'csr');
+	# 	return sp.csr_matrix(N_f, format = 'csr');
 
-	def N_bou(self):
-		rows = (self.p_t + 1) * self.mesh.nNodes_per_elem
-		cols = 4 * (self.p_t + 1) * (self.mesh.nNodes_per_elem)
+	def tEgamma0T(self):
+		end = np.zeros(((self.p_t + 1)*self.mesh.nNodes_per_elem, self.mesh.nNodes_per_elem), dtype = int);
+		end[-self.mesh.nNodes_per_elem:, ...] = np.eye(self.mesh.nNodes_per_elem);
+		tEgamma0T = sp.csr_matrix(end);
+		return tEgamma0T;
 
-		matrix = np.zeros((rows, cols))
-
-		node_index = lambda layer, xi, eta: layer * self.mesh.nNodes_per_elem + eta * (self.p_xy + 1) + xi;
-
-		for t in range(self.p_t + 1):
-			west_base = t*(self.p_xy + 1);
-			east_base = (self.p_t + 1)*(self.p_xy + 1) + t*(self.p_xy + 1);
-			south_base = 2*(self.p_t + 1)*(self.p_xy + 1) + t*(self.p_xy + 1);
-			north_base = 3*(self.p_t + 1)*(self.p_xy + 1) + t*(self.p_xy + 1);
-
-			for eta in range(self.p_xy + 1):
-				matrix[node_index(t, 0, eta), west_base + eta] = -1;
-				matrix[node_index(t, self.p_xy, eta), east_base + eta] = 1;
-
-			for xi in range(self.p_xy + 1):
-				matrix[node_index(t, xi, 0), south_base + xi] = -1;
-				matrix[node_index(t, xi, self.p_xy), north_base + xi] = 1;
-
-		return sp.csr_matrix(matrix);
-	
-	def E10_west(self):
-		mat = np.zeros((self.p_xy, (self.p_xy + 1) ** 2));
-
-		for i in range(self.p_xy):
-			mat[i, i * (self.p_xy + 1)] = -1;
-			mat[i, (i + 1) * (self.p_xy + 1)] = 1;
-
-		return sp.block_diag(([mat] * (self.p_t + 1)), format = 'csr');
-
-
-	def E10_east(self):
-		mat = np.zeros((self.p_xy, (self.p_xy + 1) ** 2));
-
-		for i in range(self.p_xy):
-			mat[i, i * (self.p_xy + 1) + self.p_xy] = -1;
-			mat[i, (i + 1) * (self.p_xy + 1) + self.p_xy] = 1;
-
-		return sp.block_diag(([mat] * (self.p_t + 1)), format = 'csr');
-
-
-	def E10_south(self):
-		mat = np.zeros((self.p_xy, (self.p_xy + 1) ** 2));
-
-		for i in range(self.p_xy):
-			mat[i, i] = -1;
-			mat[i, i + 1] = 1;
-
-		return sp.block_diag(([mat] * (self.p_t + 1)), format = 'csr');
-
-
-	def E10_north(self):
-		mat = np.zeros((self.p_xy, (self.p_xy + 1) ** 2));
-
-		for i in range(self.p_xy):
-			mat[i, i + self.p_xy * (self.p_xy + 1)] = -1;
-			mat[i, i + 1 + self.p_xy * (self.p_xy + 1)] = 1;
-
-		return sp.block_diag(([mat] * (self.p_t + 1)), format = 'csr');
+	def Egamma0(self, BC_L = 'natural', BC_R = 'natural', BC_T = 'natural', BC_B = 'natural'):
+		nodes_at_T0 = np.arange(self.mesh.nNodes_per_elem);
+		row_idx = np.arange(self.mesh.nNodes_per_elem);
+		col_idx = nodes_at_T0;
+		data = np.ones(self.mesh.nNodes_per_elem);
+		Egamm0 = sp.csr_matrix((data, (row_idx, col_idx)), shape = (self.mesh.nNodes_per_elem, (self.p_t + 1)*self.mesh.nNodes_per_elem));
+		return Egamm0;
 
 	def l2innerProduct(self, f, g, wx, wy, wt, metric):
 		I = np.einsum('ixyt, jxyt, xyt, x, y, t -> ij', f, g, metric, wx, wy, wt);
@@ -257,20 +208,6 @@ class SEM3DspaceTime():
 					elemMats_t[i, ...] = elemMat_t;
 
 			M = sp.block_diag(elemMats_t, format = 'csr');
-		# elif basis_k == 1.5:
-		# 	psi0_EW, psi1_EW, psi0_NS, psi1_NS = self.basisEval(basis_k, xi, eta, tau);
-
-		# 	elemMats_EW = np.zeros((self.N*self.M, psi0_EW.shape[0], psi0_EW.shape[0]));
-		# 	elemMats_NS = np.zeros((self.N*self.M, psi0_NS.shape[0], psi0_NS.shape[0]));
-
-		# 	for i in range(self.N*self.M):
-		# 		H_EW = np.einsum('ixy, jxy, x, y -> ij', psi0_EW, psi1_EW, self.mesh.wx, self.mesh.wy);
-		# 		H_NS = np.einsum('ixy, jxy, x, y -> ij', psi0_NS, psi1_NS, self.mesh.wx, self.mesh.wy);
-
-		# 	M_EW = sp.block_diag(elemMats_EW, format = 'csr');
-		# 	M_NS = sp.block_diag(elemMats_NS, format = 'csr');
-
-		# 	M = sp.block_diag((M_EW, M_NS), format = 'csr');
 		else:
 			raise NotImplementedError("Mass matrices for k > 0 not implemented yet.");
 
