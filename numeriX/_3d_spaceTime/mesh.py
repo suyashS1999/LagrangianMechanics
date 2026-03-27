@@ -133,7 +133,7 @@ class mesh3dspaceTimeTransfinite():
 		return 0;
 	
 	def gridit(self, X):
-		return np.hstack(np.hstack((X[np.arange(self.N*self.M).reshape(self.M, self.N), ...])));
+		return np.hstack(np.hstack((X[np.arange(self.N*self.M).reshape(self.M, self.N, order = 'F'), ...])));
 
 	def plotMesh(self):
 		fig = plt.figure();
