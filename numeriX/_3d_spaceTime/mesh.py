@@ -87,7 +87,7 @@ class mesh3dspaceTimeTransfinite():
 
 		self.XI, self.ETA, self.TAU = np.meshgrid(self.xi, self.eta, self.tau, indexing = 'ij');
 
-		self.XI_hiDOP, self.ETA_hiDOP, self.TAU_hiDOP = np.meshgrid(self.xi_hiDOP, self.eta_hiDOP, self.tau_hiDOP);
+		self.XI_hiDOP, self.ETA_hiDOP, self.TAU_hiDOP = np.meshgrid(self.xi_hiDOP, self.eta_hiDOP, self.tau_hiDOP, indexing = 'ij');
 
 		self.x = np.zeros((self.N*self.M, self.p_xy + 1, self.p_xy + 1, self.p_t + 1), dtype = float);
 		self.y = np.zeros_like(self.x);
@@ -133,7 +133,7 @@ class mesh3dspaceTimeTransfinite():
 		return 0;
 	
 	def gridit(self, X):
-		return np.hstack(np.hstack((X[np.arange(self.N*self.M).reshape(self.M, self.N, order = 'F'), ...])));
+		return np.hstack(np.hstack((X[np.arange(self.N*self.M).reshape(self.N, self.M, order = 'F'), ...])));
 
 	def plotMesh(self):
 		fig = plt.figure();

@@ -55,18 +55,6 @@ class SEM3DspaceTime():
 			psi_i_uvt, psi_j_uvt, psi_k_uvt = self.basisFunction.evalBasis(1, GLnodes_xi, xi), self.basisFunction.evalBasis(1, GLnodes_eta, eta), self.basisFunction.evalBasis(1, GLnodes_tau, tau);
 			psi_uvt = self.tensorProd3D(psi_i_uvt, psi_j_uvt, psi_k_uvt);
 			return psi_uvt;
-		# elif basis_k == 1.5:
-		# 	p_h = xi.shape[0] - 1;
-		# 	psi_0x, psi_0y, psi_0t = self.basisFunction.evalBasis(0, GLnodes_xi, xi), self.basisFunction.evalBasis(0, GLnodes_eta, eta), self.basisFunction.evalBasis(0, GLnodes_tau, tau);
-		# 	psi_1x, psi_1y = self.basisFunction.evalBasis(1, GLnodes_xi, xi), self.basisFunction.evalBasis(1, GLnodes_eta, eta);
-
-		# 	psi0_EW = np.kron(psi_0t, psi_0y).reshape(((self.p_t + 1)*(self.p_xy + 1), p_h + 1, p_h + 1), order = 'F');
-		# 	psi1_EW = np.kron(psi_0t, psi_1y).reshape(((self.p_t + 1)*(self.p_xy), p_h + 1, p_h + 1), order = 'F');
-
-		# 	psi0_NS = np.kron(psi_0t, psi_0x).reshape(((self.p_t + 1)*(self.p_xy + 1), p_h + 1, p_h + 1), order = 'F');
-		# 	psi1_NS = np.kron(psi_0t, psi_1x).reshape(((self.p_t + 1)*(self.p_xy), p_h + 1, p_h + 1), order = 'F');
-	
-		# 	return psi0_EW, psi1_EW, psi0_NS, psi1_NS;
 
 	def k_formBasis(self, basis_k, xi, eta, tau):
 		if basis_k == 0:
@@ -89,10 +77,6 @@ class SEM3DspaceTime():
 					psi_v[i + self.N*j, ...] = np.vstack(((J[2, ...]*contraVar_metric[0, ...] + J[3, ...]*contraVar_metric[1, ...])*basis_u, (J[2, ...]*contraVar_metric[1, ...] + J[3, ...]*contraVar_metric[2, ...])*basis_v));
 					psi_t[i + self.N*j, ...] = basis_t*1/J[4, ...];
 			return psi_u, psi_v, psi_t;
-		# elif basis_k == 2:
-		# 	return self.basisEval(2, xi, eta, tau);
-		# elif basis_k == 3:
-		# 	return self.basisEval(3, xi, eta, tau);
 		else:
 			raise NotImplementedError("Basis functions for k > 1 not implemented yet.");
 
@@ -135,100 +119,22 @@ class SEM3DspaceTime():
 		E10_xy = sp.vstack((E10x, E10y), format = 'csr');
 		return E10_xy;
 
-	# def N_p(self):
-	# 	start = np.zeros(((self.p_t + 1)*self.mesh.nNodes_per_elem, self.mesh.nNodes_per_elem), dtype = int);
-	# 	end = np.zeros(((self.p_t + 1)*self.mesh.nNodes_per_elem, self.mesh.nNodes_per_elem), dtype = int);
-
-	# 	start[:self.mesh.nNodes_per_elem, ...] = -np.eye(self.mesh.nNodes_per_elem);
-	# 	end[-self.mesh.nNodes_per_elem:, ...] = np.eye(self.mesh.nNodes_per_elem);
-
-	# 	N_p = sp.csr_matrix(np.hstack((start, end)));
-	# 	return N_p;
-
-	# def N_f(self, which = None):
-	# 	if which is None:
-	# 		return sp.hstack((sp.eye(self.mesh.nNodes_per_elem, format = 'csr'), 0*sp.eye(self.mesh.nNodes_per_elem, format = 'csr')));
-
-	# 	N_f = np.zeros((self.mesh.nNodes_per_elem, (self.p_t + 1)*self.mesh.nNodes_per_elem));
-
-	# 	if which == 'start':
-	# 		N_f[:, :self.mesh.nNodes_per_elem] = np.eye(self.mesh.nNodes_per_elem);
-	# 	elif which == 'end':
-	# 		N_f[:, -self.mesh.nNodes_per_elem:] = np.eye(self.mesh.nNodes_per_elem);
-		
-	# 	return sp.csr_matrix(N_f, format = 'csr');
-
 	def tEgamma0_loc_t(self):
 		end = np.zeros(((self.p_t + 1)*self.mesh.nNodes_per_elem, self.mesh.nNodes_per_elem), dtype = int);
 		end[-self.mesh.nNodes_per_elem:, ...] = np.eye(self.mesh.nNodes_per_elem);
 		tEgamma0_loc_t = sp.csr_matrix(end);
 		return tEgamma0_loc_t;
 
-	def Egamma0(self, glb_idx_offset = 0, glb_idx_offset_elem = 0, BC_L = 'natural', BC_R = 'natural', BC_T = 'natural', BC_B = 'natural'):
+	def Egamma0_loc(self):
 		# Local element constraint at t = 0
 		nodes_at_T0 = np.arange(self.mesh.nNodes_per_elem);
 		row_idx = np.arange(self.mesh.nNodes_per_elem);
 		col_idx = nodes_at_T0;
 		data = np.ones(self.mesh.nNodes_per_elem);
 		Egamm0_loc_t = sp.csr_matrix((data, (row_idx, col_idx)), shape = (self.mesh.nNodes_per_elem, (self.p_t + 1)*self.mesh.nNodes_per_elem));
-		
-		# Global constraint for multiple elements
-		# N, M = self.N, self.M;
-		# pxy, pt = self.p_xy, self.p_t;
+		return Egamm0_loc_t;
 
-		# nx = pxy + 1;
-		# ny = pxy + 1;
-		# nt = pt + 1;
-
-		# nloc = nx*ny*nt;
-		# nelem = N*M;
-
-		# def lid(i, j, k):
-		# 	return i + nx*j + nx*ny*k;
-
-		# def gid(n, m, i, j, k):
-		# 	return (n + N*m)*nloc + lid(i, j, k);
-
-		# rows = [];
-		# cols = [];
-		# vals = [];
-
-		# row_counter = 0;
-		# # -------------------------------------------------
-		# # (1) X-direction interfaces (exclude k = 0)
-		# # -------------------------------------------------
-		# for m in range(M):
-		# 	for n in range(N-1):
-		# 		for j in range(ny):
-		# 			for k in range(1, nt):   # <-- changed here
-		# 				g1 = gid(n,   m, pxy, j, k);
-		# 				g2 = gid(n+1, m, 0,   j, k);
-
-		# 				rows += [row_counter, row_counter];
-		# 				cols += [g1, g2];
-		# 				vals += [1, -1];
-		# 				row_counter += 1;
-
-		# # -------------------------------------------------
-		# # (2) Y-direction interfaces (exclude k = 0)
-		# # -------------------------------------------------
-		# for m in range(M-1):
-		# 	for n in range(N):
-		# 		for i in range(1, nx - 1):
-		# 			for k in range(1, nt):   # <-- changed here
-		# 				g1 = gid(n, m,   i, pxy, k);
-		# 				g2 = gid(n, m+1, i, 0,   k);
-
-		# 				rows += [row_counter, row_counter];
-		# 				cols += [g1, g2];
-		# 				vals += [1, -1];
-		# 				row_counter += 1;
-
-		# # -------------------------------------------------
-		# # (3) Build sparse matrix
-		# # -------------------------------------------------
-		# Egamma0 = sp.csr_matrix((vals, (rows, cols)), shape = (row_counter, nelem*nloc));
-
+	def Egamma0(self, glb_idx_offset = 0, glb_idx_offset_elem = 0, BC_L = 'natural', BC_R = 'natural', BC_T = 'natural', BC_B = 'natural'):
 		N, M = self.N, self.M;
 		pxy, pt = self.p_xy, self.p_t;
 
@@ -310,50 +216,135 @@ class SEM3DspaceTime():
 		vals = np.tile([-1, 1, 1, -1], n_constraints);
 
 		Egamma0 = sp.csr_matrix((vals, (rows, cols)), shape = (n_constraints, nelem*nloc if glb_idx_offset_elem == 0 else glb_idx_offset_elem*nelem));
-		return Egamm0_loc_t, Egamma0;
+		
+		if BC_L == 'essential':
+			n = np.array([0]);
+			m = np.arange(M);
+			j = np.arange(ny - 1);   # skip corners
+			k = np.arange(nt);  # exclude k=0
 
-	def l2innerProduct(self, f, g, wx, wy, wt, metric):
-		I = np.einsum('ixyt, jxyt, xyt, x, y, t -> ij', f, g, metric, wx, wy, wt);
+			n_, m_, j_, k_ = np.meshgrid(n, m, j, k, indexing='ij');
+
+			g1_L = gid(n_, m_, 0, j_, k_);
+			g1_L_b = gid(n[-1], m[-1], 0, pxy, k);
+			g1_L1 = np.concatenate((g1_L[:, :, :, 1:].ravel(), g1_L_b[1:].ravel()));
+			g1_L2 = np.concatenate((g1_L[:, :, :, 0:-1].ravel(), g1_L_b[0:-1].ravel()));
+			n_constraints = g1_L1.shape[0];
+			rows_L = np.repeat(np.arange(n_constraints), 2);
+			cols_L = np.empty(2*n_constraints, dtype = int);
+			cols_L[0::2] = g1_L1;
+			cols_L[1::2] = g1_L2;
+			vals_L = np.tile([-1, 1], n_constraints);
+			Egamma0_L = sp.csr_matrix((vals_L, (rows_L, cols_L)), shape = (n_constraints, Egamma0.shape[1]));
+			Egamma0 = sp.vstack((Egamma0, Egamma0_L), format = 'csr');
+		if BC_R == 'essential':
+			n = np.array([N - 1]);
+			m = np.arange(M);
+			j = np.arange(ny - 1);   # skip corners
+			k = np.arange(nt);  # exclude k=0
+
+			n_, m_, j_, k_ = np.meshgrid(n, m, j, k, indexing='ij');
+
+			g1_R = gid(n_, m_, pxy, j_, k_);
+			g1_R_b = gid(n[-1], m[-1], pxy, pxy, k);
+			g1_R1 = np.concatenate((g1_R[:, :, :, 1:].ravel(), g1_R_b[1:].ravel()));
+			g1_R2 = np.concatenate((g1_R[:, :, :, 0:-1].ravel(), g1_R_b[0:-1].ravel()));
+			n_constraints = g1_R1.shape[0];
+			rows_R = np.repeat(np.arange(n_constraints), 2);
+			cols_R = np.empty(2 * n_constraints, dtype = int);
+			cols_R[0::2] = g1_R1;
+			cols_R[1::2] = g1_R2;
+			vals_R = np.tile([-1, 1], n_constraints);
+			Egamma0_R = sp.csr_matrix((vals_R, (rows_R, cols_R)), shape = (n_constraints, Egamma0.shape[1]));
+			Egamma0 = sp.vstack((Egamma0, Egamma0_R), format = 'csr');
+		if BC_B == 'essential':
+			n = np.arange(N);
+			m = np.array([0]);
+			i = np.arange(nx - 1);   # skip corners
+			k = np.arange(nt);  # exclude k=0
+
+			n_, m_, i_, k_ = np.meshgrid(n, m, i, k, indexing='ij');
+
+			g1_B = gid(n_, m_, i_, 0, k_);
+			g1_B_b = gid(n[-1], m[-1], pxy, 0, k);
+			g1_B1 = np.concatenate((g1_B[:, :, :, 1:].ravel(), g1_B_b[1:].ravel()));
+			g1_B2 = np.concatenate((g1_B[:, :, :, 0:-1].ravel(), g1_B_b[0:-1].ravel()));
+			n_constraints = g1_B1.shape[0];
+			rows_B = np.repeat(np.arange(n_constraints), 2);
+			cols_B = np.empty(2 * n_constraints, dtype = int);
+			cols_B[0::2] = g1_B1;
+			cols_B[1::2] = g1_B2;
+			vals_B = np.tile([-1, 1], n_constraints);
+			Egamma0_B = sp.csr_matrix((vals_B, (rows_B, cols_B)), shape = (n_constraints, Egamma0.shape[1]));
+			Egamma0 = sp.vstack((Egamma0, Egamma0_B), format = 'csr');
+		if BC_T == 'essential':
+			n = np.arange(N);
+			m = np.array([M - 1]);
+			i = np.arange(nx - 1);   # skip corners
+			k = np.arange(nt);  # exclude k=0
+
+			n_, m_, i_, k_ = np.meshgrid(n, m, i, k, indexing='ij');
+
+			g1_T = gid(n_, m_, i_, pxy, k_);
+			g1_T_b = gid(n[-1], m[-1], pxy, pxy, k);
+			g1_T1 = np.concatenate((g1_T[:, :, :, 1:].ravel(), g1_T_b[1:].ravel()));
+			g1_T2 = np.concatenate((g1_T[:, :, :, 0:-1].ravel(), g1_T_b[0:-1].ravel()));
+			n_constraints = g1_T1.shape[0];
+			rows_T = np.repeat(np.arange(n_constraints), 2);
+			cols_T = np.empty(2 * n_constraints, dtype = int);
+			cols_T[0::2] = g1_T1;
+			cols_T[1::2] = g1_T2;
+			vals_T = np.tile([-1, 1], n_constraints);
+			Egamma0_T = sp.csr_matrix((vals_T, (rows_T, cols_T)), shape = (n_constraints, Egamma0.shape[1]));
+			Egamma0 = sp.vstack((Egamma0, Egamma0_T), format = 'csr');
+		return Egamma0;
+
+	def l2innerProduct(self, f, g, wx, wy, wt, metric, local = True):
+		if local:
+			I = np.einsum('ixyt, jxyt, xyt, x, y, t -> ij', f, g, metric, wx, wy, wt);
+		else:
+			I = np.einsum('Kixyt, Kjxyt, Kxyt, x, y, t -> Kij', f, g, metric, wx, wy, wt);
 		return I
 
-	def massMatrix(self, basis_k, inv = False, hiDOP = False):
+	def massMatrix(self, basis_k, weight = None, inv = False, hiDOP = False):
 		if hiDOP:
 			xi, eta, tau = self.mesh.xi_hiDOP, self.mesh.eta_hiDOP, self.mesh.tau_hiDOP;
 			wx, wy, wt = self.mesh.wx_hiDOP, self.mesh.wy_hiDOP, self.mesh.wt_hiDOP;
 		else:
 			xi, eta, tau = self.mesh.xi, self.mesh.eta, self.mesh.tau;
 			wx, wy, wt = self.mesh.wx, self.mesh.wy, self.mesh.wt;
-
+		if weight is None:
+			W = np.ones(self.N*self.M);
+		else:
+			W = weight;
+		
 		if basis_k == 0:
 			psi_i = self.basisEval(basis_k, xi, eta, tau);
 			psi_j = self.basisEval(basis_k, xi, eta, tau);
 			elemMats = np.zeros((self.N*self.M, psi_i.shape[0], psi_j.shape[0]));
 			for i in range(self.N*self.M):
-				elemMat = self.l2innerProduct(psi_i, psi_j, wx, wy, wt, self.mesh.metric_0_forms(i, hiDOP));
+				elemMat = self.l2innerProduct(psi_i, psi_j, wx, wy, wt, W[i]*self.mesh.metric_0_forms(i, hiDOP));
 				if inv: elemMats[i, ...] = np.linalg.inv(elemMat);
 				else: elemMats[i, ...] = elemMat;
 			M = elemMats;
 		elif basis_k == 1:
-			psi_i_u, psi_i_v, psi_i_t = self.basisEval(basis_k, xi, eta, tau);
-			psi_j_u, psi_j_v, psi_j_t = self.basisEval(basis_k, xi, eta, tau);
+			_, _, psi_i_t = self.basisEval(basis_k, xi, eta, tau);
+			_, _, psi_j_t = self.basisEval(basis_k, xi, eta, tau);
 
 			elemMats_t = np.zeros((self.N*self.M, psi_i_t.shape[0], psi_j_t.shape[0]));
 
 			for i in range(self.N*self.M):
-				elemMat_t = self.l2innerProduct(psi_i_t, psi_j_t, wx, wy, wt, self.mesh.metric_1_forms_t(i, hiDOP));
+				elemMat_t = self.l2innerProduct(psi_i_t, psi_j_t, wx, wy, wt, W[i]*self.mesh.metric_1_forms_t(i, hiDOP));
 
 				if inv:
 					elemMats_t[i, ...] = np.linalg.inv(elemMat_t);
 				else:
 					elemMats_t[i, ...] = elemMat_t;
-
-			# M = sp.block_diag(elemMats_t, format = 'csr');
 			M = elemMats_t;
 		else:
 			raise NotImplementedError("Mass matrices for k > 0 not implemented yet.");
-
 		return M;
 
-	def pressureHodge(self, basis_k, basis_l, P_W, wx, wy, wt):
-		H = np.einsum('Kixyt, Kjxyt, Kxyt, x, y, t -> Kij', basis_k, basis_l, P_W, wx, wy, wt);
+	def pressureHodge(self, basis_k, basis_l, P_W, wx, wy, wt, opt_path = 'greedy'):
+		H = np.einsum('Kixyt, Kjxyt, Kxyt, x, y, t -> Kij', basis_k, basis_l, P_W, wx, wy, wt, optimize = opt_path);
 		return H;
