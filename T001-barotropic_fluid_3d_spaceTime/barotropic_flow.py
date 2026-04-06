@@ -37,9 +37,9 @@ class barotropicFuild3DSpaceTimeSolver():
 		E10_t = sem.E10_t();
 		tEgamma0_loc_t = sem.tEgamma0_loc_t();
 		Egamma0_loc_t = sem.Egamma0_loc();
-		Egamma0_x = sem.Egamma0(glb_idx_offset = self.idx_phi_x.start, glb_idx_offset_elem = self.size_local_sys, BC_L = self.case_defObj.BC_L_x, BC_R = self.case_defObj.BC_R_x, BC_B = self.case_defObj.BC_B_x, BC_T = self.case_defObj.BC_T_x);
-		Egamma0_y = sem.Egamma0(glb_idx_offset = self.idx_phi_y.start, glb_idx_offset_elem = self.size_local_sys, BC_L = self.case_defObj.BC_L_y, BC_R = self.case_defObj.BC_R_y, BC_B = self.case_defObj.BC_B_y, BC_T = self.case_defObj.BC_T_y);
-		return E10xy, E10_t, tEgamma0_loc_t, Egamma0_loc_t, Egamma0_x, Egamma0_y;
+		Egamma0_x, B_x = sem.Egamma0(glb_idx_offset = self.idx_phi_x.start, glb_idx_offset_elem = self.size_local_sys, BC_L = self.case_defObj.BC_L_x, BC_R = self.case_defObj.BC_R_x, BC_B = self.case_defObj.BC_B_x, BC_T = self.case_defObj.BC_T_x);
+		Egamma0_y, B_y = sem.Egamma0(glb_idx_offset = self.idx_phi_y.start, glb_idx_offset_elem = self.size_local_sys, BC_L = self.case_defObj.BC_L_y, BC_R = self.case_defObj.BC_R_y, BC_B = self.case_defObj.BC_B_y, BC_T = self.case_defObj.BC_T_y);
+		return E10xy, E10_t, tEgamma0_loc_t, Egamma0_loc_t, Egamma0_x, Egamma0_y, B_x, B_y;
 
 	def assembleMetricOperators(self, msh: mesh3dspaceTimeTransfinite, sem: SEM3DspaceTime, rho0):
 		M1_t = sem.massMatrix(1, weight = rho0, hiDOP = True);
@@ -67,7 +67,7 @@ class barotropicFuild3DSpaceTimeSolver():
 		det_J = Dx_phi_x_r*Dy_phi_y_r - Dx_phi_y_r*Dy_phi_x_r;
 		return det_J;
 
-	def assembleGlobalSysF(self, msh: mesh3dspaceTimeTransfinite, M1inv_t, E10_t, E10xy, tEgamma0_loc_t, Egamma0_loc_t, Egamma0_x, Egamma0_y, H_xy, H_yx, pi_x, pi_y, phi_x, phi_y, source_x, source_y):
+	def assembleGlobalSysF(self, msh: mesh3dspaceTimeTransfinite, M1inv_t, E10_t, E10xy, tEgamma0_loc_t, Egamma0_loc_t, Egamma0_x, Egamma0_y, Bc_x, Bc_y, H_xy, H_yx, pi_x, pi_y, phi_x, phi_y, source_x, source_y):
 		n_elems = msh.N*msh.M;
 		local_sys = []*n_elems;
 		local_rhs = np.zeros((n_elems, self.size_local_sys));
@@ -100,7 +100,7 @@ class barotropicFuild3DSpaceTimeSolver():
 					[Egamma0_x, None, None], \
 					[Egamma0_y, None, None]], format = 'csr');
 		
-		F = np.concatenate((global_rhs, np.zeros(Egamma0_x.shape[0] + Egamma0_y.shape[0])));
+		F = np.concatenate((global_rhs, Bc_x, Bc_y));
 
 		return sys, F;
 
@@ -122,7 +122,7 @@ class barotropicFuild3DSpaceTimeSolver():
 		self.size_local_sys = self.idx_pi_y.stop;
 
 		# Get mimetic topological operators
-		E10xy, E10_t, tEgamma0_loc_t, Egamma0_loc_t, Egamma0_x, Egamma0_y = self.assembleTopologicalOperators(sem);
+		E10xy, E10_t, tEgamma0_loc_t, Egamma0_loc_t, Egamma0_x, Egamma0_y, B_x, B_y = self.assembleTopologicalOperators(sem);
 		idx_gammas = Egamma0_x.shape[0] + Egamma0_y.shape[0];
 
 		# Get initial coniditons and mimetic metric dependent operators
@@ -134,8 +134,9 @@ class barotropicFuild3DSpaceTimeSolver():
 		det_J0 = self.detJacobianCalc(E10xy, phi_x0, phi_y0, sem, psi_u, psi_v);
 
 		M1_t, M1inv_t = self.assembleMetricOperators(msh, sem, rho0);
-		pi_x0 = np.einsum('Kil, lK -> iK', M1_t, self.case_defObj.pi_x0Func(phi_x0[:msh.nNodes_per_elem, :], phi_y0[:msh.nNodes_per_elem, :]));
-		pi_y0 = np.einsum('Kil, lK -> iK', M1_t, self.case_defObj.pi_y0Func(phi_x0[:msh.nNodes_per_elem, :], phi_y0[:msh.nNodes_per_elem, :]));
+		# Needs fixing for general initial conditions
+		# pi_x0 = np.einsum('Kil, lK -> iK', M1_t, self.case_defObj.pi_x0Func(phi_x0[:msh.p_t*msh.nNodes_per_elem, :], phi_y0[:msh.p_t*msh.nNodes_per_elem, :]));
+		# pi_y0 = np.einsum('Kil, lK -> iK', M1_t, self.case_defObj.pi_y0Func(phi_x0[:msh.p_t*msh.nNodes_per_elem, :], phi_y0[:msh.p_t*msh.nNodes_per_elem, :]));
 		gravity_source_x, gravity_source_y = self.computeSourceTerms(msh, sem, rho0*self.case_defObj.gravity_x, rho0*self.case_defObj.gravity_y, psi0);
 
 		pressure_hodge_optimal_path = np.einsum_path('Kixyt, Kjxyt, Kxyt, x, y, t -> Kij', psi_u, psi_v, det_J0, msh.wx_hiDOP, msh.wy_hiDOP, msh.wt_hiDOP, optimize = 'optimal')[0];
@@ -149,8 +150,8 @@ class barotropicFuild3DSpaceTimeSolver():
 		phi_x[:, :, 0] = phi_x0;
 		phi_y[:, :, 0] = phi_y0;
 		pi_x, pi_y = np.zeros(((msh.p_t + 1)*msh.nNodes_per_elem, msh.N*msh.M, Ndt + 1)), np.zeros(((msh.p_t + 1)*msh.nNodes_per_elem, msh.N*msh.M, Ndt + 1));
-		pi_x[:msh.nNodes_per_elem, :, 0] = pi_x0;
-		pi_y[:msh.nNodes_per_elem, :, 0] = pi_y0;
+		# pi_x[:msh.nNodes_per_elem, :, 0] = pi_x0;
+		# pi_y[:msh.nNodes_per_elem, :, 0] = pi_y0;
 		u_x, u_y = np.zeros(((msh.p_t)*msh.nNodes_per_elem, msh.N*msh.M, Ndt + 1)), np.zeros(((msh.p_t)*msh.nNodes_per_elem, msh.N*msh.M, Ndt + 1));
 		pressure_r = np.zeros((Ndt + 1, *det_J0.shape));
 		pressure_r[0, ...] = P_ref*(1/det_J0)**gamma;
@@ -159,10 +160,37 @@ class barotropicFuild3DSpaceTimeSolver():
 		main_block_size = (self.size_local_sys)*msh.N*msh.M;
 		SOLN = np.zeros(main_block_size + idx_gammas);
 
+		left_elem_idx = np.arange(0, msh.N*msh.M, msh.N);
+		right_elem_idx = np.arange(msh.N - 1, msh.N*msh.M, msh.N);
+		bottom_elem_idx = np.arange(0, msh.N, 1);
+		top_elem_idx = np.arange(msh.N*(msh.M - 1), msh.N*msh.M, 1);
+
 		# Start time march
 		for t_idx in range(self.Ndt):
 			iteration = 0;
 			resd = 1;
+			c_x = np.zeros(1);
+			c_y = np.zeros(1);
+			if self.case_defObj.BC_L_x == 'essential':
+				c_x = np.concatenate((c_x, self.case_defObj.u_x_L_Func(msh.y[left_elem_idx, 0, :-1, :], t_idx*msh.T + msh.t[left_elem_idx, 0, :-1, :]).flatten(), self.case_defObj.u_x_L_Func(msh.y[left_elem_idx[-1], 0, -1, :], t_idx*msh.T + msh.t[left_elem_idx[-1], 0, -1, :]).flatten()));
+			if self.case_defObj.BC_R_x == 'essential':
+				c_x = np.concatenate((c_x, self.case_defObj.u_x_R_Func(msh.y[right_elem_idx, -1, :-1, :], t_idx*msh.T + msh.t[right_elem_idx, -1, :-1, :]).flatten(), self.case_defObj.u_x_R_Func(msh.y[right_elem_idx[-1], -1, -1, :], t_idx*msh.T + msh.t[right_elem_idx[-1], -1, -1, :]).flatten()));
+			if self.case_defObj.BC_B_x == 'essential':
+				c_x = np.concatenate((c_x, self.case_defObj.u_x_B_Func(msh.x[bottom_elem_idx, :-1, 0, :], t_idx*msh.T + msh.t[bottom_elem_idx, :-1, 0, :]).flatten(), self.case_defObj.u_x_B_Func(msh.x[bottom_elem_idx[-1], -1, 0, :], t_idx*msh.T + msh.t[bottom_elem_idx[-1], -1, 0, :]).flatten()));
+			if self.case_defObj.BC_T_x == 'essential':
+				c_x = np.concatenate((c_x, self.case_defObj.u_x_T_Func(msh.x[top_elem_idx, :-1, -1, :], t_idx*msh.T + msh.t[top_elem_idx, :-1, -1, :]).flatten(), self.case_defObj.u_x_T_Func(msh.x[top_elem_idx[-1], -1, -1, :], t_idx*msh.T + msh.t[top_elem_idx[-1], -1, -1, :]).flatten()));
+
+			if self.case_defObj.BC_L_y == 'essential':
+				c_y = np.concatenate((c_y, self.case_defObj.u_y_L_Func(msh.y[left_elem_idx, 0, :-1, :], t_idx*msh.T + msh.t[left_elem_idx, 0, :-1, :]).flatten(), self.case_defObj.u_y_L_Func(msh.y[left_elem_idx[-1], 0, -1, :], t_idx*msh.T + msh.t[left_elem_idx[-1], 0, -1, :]).flatten()));
+			if self.case_defObj.BC_R_y == 'essential':
+				c_y = np.concatenate((c_y, self.case_defObj.u_y_R_Func(msh.y[right_elem_idx, -1, :-1, :], t_idx*msh.T + msh.t[right_elem_idx, -1, :-1, :]).flatten(), self.case_defObj.u_y_R_Func(msh.y[right_elem_idx[-1], -1, -1, :], t_idx*msh.T + msh.t[right_elem_idx[-1], -1, -1, :]).flatten()));
+			if self.case_defObj.BC_B_y == 'essential':
+				c_y = np.concatenate((c_y, self.case_defObj.u_y_B_Func(msh.x[bottom_elem_idx, :-1, 0, :], t_idx*msh.T + msh.t[bottom_elem_idx, :-1, 0, :]).flatten(), self.case_defObj.u_y_B_Func(msh.x[bottom_elem_idx[-1], -1, 0, :], t_idx*msh.T + msh.t[bottom_elem_idx[-1], -1, 0, :]).flatten()));
+			if self.case_defObj.BC_T_y == 'essential':
+				c_y = np.concatenate((c_y, self.case_defObj.u_y_T_Func(msh.x[top_elem_idx, :-1, -1, :], t_idx*msh.T + msh.t[top_elem_idx, :-1, -1, :]).flatten(), self.case_defObj.u_y_T_Func(msh.x[top_elem_idx[-1], -1, -1, :], t_idx*msh.T + msh.t[top_elem_idx[-1], -1, -1, :]).flatten()));
+
+			Bc_x = B_x@c_x;
+			Bc_y = B_y@c_y;
 			while iteration < self.max_iter and resd > self.tol:
 				iteration += 1;
 				P_W = P_ref*(1/det_J0)**gamma - P_ambient;
@@ -170,10 +198,9 @@ class barotropicFuild3DSpaceTimeSolver():
 				H_xy = self.pressureHodge(psi_u, psi_v, P_W*msh.detJ_hiDOP*msh.J_hiDOP[:, -1, ...], msh.wx_hiDOP, msh.wy_hiDOP, msh.wt_hiDOP, opt_path = pressure_hodge_optimal_path);
 				H_yx = self.pressureHodge(psi_v, psi_u, P_W*msh.detJ_hiDOP*msh.J_hiDOP[:, -1, ...], msh.wx_hiDOP, msh.wy_hiDOP, msh.wt_hiDOP, opt_path = pressure_hodge_optimal_path);
 
-				# pi_source_term_x, pi_sorce_term_y = self.computeSourceTerms(msh, sem, self.case_defObj.pi_xSourceFunc(phi_x0, ))
-				sys, F = self.assembleGlobalSysF(msh, M1inv_t, E10_t, E10xy, tEgamma0_loc_t, Egamma0_loc_t, Egamma0_x, Egamma0_y, H_xy, H_yx, pi_x[:, :, t_idx], pi_y[:, :, t_idx], phi_x[msh.p_t*msh.nNodes_per_elem:, :, t_idx], phi_y[msh.p_t*msh.nNodes_per_elem:, :, t_idx], gravity_source_x, gravity_source_y);
+				sys, F = self.assembleGlobalSysF(msh, M1inv_t, E10_t, E10xy, tEgamma0_loc_t, Egamma0_loc_t, Egamma0_x, Egamma0_y, Bc_x, Bc_y, H_xy, H_yx, pi_x[:, :, t_idx], pi_y[:, :, t_idx], phi_x[msh.p_t*msh.nNodes_per_elem:, :, t_idx], phi_y[msh.p_t*msh.nNodes_per_elem:, :, t_idx], gravity_source_x, gravity_source_y);
 
-				SOLN = la.spsolve(sys, F);
+				SOLN += la.spsolve(sys, F - sys@SOLN);
 				
 				solution = SOLN[:main_block_size].reshape(-1, msh.N*msh.M, order = 'F');
 
@@ -212,7 +239,7 @@ class barotropicFuild3DSpaceTimeSolver():
 		# ============================================================================
 		from matplotlib.animation import FuncAnimation
 
-		fig = plt.figure(figsize = (6, 12));
+		fig = plt.figure(figsize = (12, 3));
 		ax = fig.add_subplot(111);
 
 		ax.set_xlim(x_min - 0.05, x_max + 0.05);
@@ -223,8 +250,7 @@ class barotropicFuild3DSpaceTimeSolver():
 
 		# Time text
 		time_text_obj = fig.text(0.25, 0.02, '', ha = 'center', fontsize = 10);
-		# fig.tight_layout(rect=[0, 0.03, 1, 1])
-		pressure_levels = np.linspace(0.5, 1.5, 20);
+		pressure_levels = np.linspace(pressure_r.min(), pressure_r.max(), 20);
 		rho_levels = np.linspace(rho_r.min()*1.1, rho_r.max()*0.9, 5);
 
 		def update_frame(frame):
@@ -245,7 +271,7 @@ class barotropicFuild3DSpaceTimeSolver():
 			ax.clear();
 
 			# Plot 1: Current flowmap positions
-			ax.contour(msh.gridit(x_curr), msh.gridit(y_curr), msh.gridit(pressure_r_curr), cmap = 'inferno', levels = pressure_levels, alpha = 0.8, extend = 'both');
+			ax.contourf(msh.gridit(x_curr), msh.gridit(y_curr), msh.gridit(pressure_r_curr), cmap = 'inferno', levels = pressure_levels, alpha = 0.8, extend = 'both');
 			# ax.contour(msh.gridit(x_curr), msh.gridit(y_curr), msh.gridit(rho_r_curr), cmap = 'inferno', levels = rho_levels, extend = 'both');
 			ax.scatter(x_curr, y_curr, s = 15, c = u_mag, cmap = 'viridis', edgecolor = 'k', alpha = 1.0);
 			ax.quiver(x_curr.flatten(), y_curr.flatten(), u_x_curr.flatten(), u_y_curr.flatten(), angles = 'xy', scale_units = 'xy', color = 'red', scale = 10);
@@ -264,7 +290,7 @@ class barotropicFuild3DSpaceTimeSolver():
 		# Create animation
 		print("Creating flowmap animation...")
 		anim = FuncAnimation(fig, update_frame, frames = Ndt, interval = 50, repeat = True);
-		# anim.save('./RT_instab_animation_rho.mp4', fps = 20, dpi = 300, writer = 'ffmpeg');
+		anim.save('./%s_%ix%ix%i_dt%0.5f_p_xy%i_p_t%i_p_hiDOP%i.mp4'%(self.case_defObj.name, self.N, self.M, self.Ndt, self.T, self.p_xy, self.p_t, self.p_hiDOP), fps = 20, dpi = 300, writer = 'ffmpeg');
 
 		fig2 = plt.figure();
 		ax2 = fig2.add_subplot(111);
@@ -282,13 +308,16 @@ class barotropicFuild3DSpaceTimeSolver():
 
 if __name__ == '__main__':
 	# Number of elements
-	N = 1;
-	M = 1;
-	Ndt = 200;
+	N = 12;
+	M = 2;
+	Ndt = 1000;
 	# Polynomial degree
-	p_xy = 5;
+	p_xy = 3;
 	p_t = 1;
 	k = 3;
-	case_defObj = caseSetup.osciallting_square_bubble(0.85);
+	case_defObj = caseSetup.waveTank();
 	solver = barotropicFuild3DSpaceTimeSolver(N, M, Ndt, p_xy, p_t, k, case_defObj);
 	solver.main();
+	# import cProfile
+	# cProfile.run('solver.main()', sort = 'cumulative', filename = './T001-barotropic_fluid_3d_spaceTime/barotropic_flow_profile.prof');
+	

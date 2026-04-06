@@ -35,6 +35,29 @@ class setUpTemplate():
 	def pi_ySourceFunc(self):
 		raise NotImplementedError;
 
+	def u_x_L_Func(self, y, t):
+		raise NotImplementedError;
+
+	def u_x_R_Func(self, y, t):
+		raise NotImplementedError;
+
+	def u_x_T_Func(self, x, t):
+		raise NotImplementedError;
+
+	def u_x_B_Func(self, x, t):
+		raise NotImplementedError;
+
+	def u_y_L_Func(self, y, t):
+		raise NotImplementedError;
+
+	def u_y_R_Func(self, y, t):
+		raise NotImplementedError;
+
+	def u_y_B_Func(self, x, t):
+		raise NotImplementedError;
+
+	def u_y_T_Func(self, x, t):
+		raise NotImplementedError;
 
 class osciallting_square_bubble():
 	def __init__(self, P_ratio):
@@ -162,8 +185,8 @@ class waveTank():
 		self.T = 0.001;
 		self.mapping_parms = (0.,);
 		self.gravity_x = 0.;
-		self.gravity_y = 1.;
-		self.P_ref = 10.0;
+		self.gravity_y = 0.;
+		self.P_ref = 1000.0;
 		self.P_ambient = self.P_ref;
 		self.gamma = 1.4;
 		self.BC_L_x = 'essential';
@@ -204,11 +227,20 @@ class waveTank():
 	def pi_y0Func(self, x, y):
 		return np.zeros_like(x);
 
-	def pi_xSourceFunc(self, x, y, t):
-		return np.exp(-10*(x**2 + (y - self.X1[1])**2));
+	def u_x_L_Func(self, y, t):
+		pos = 0.1*np.sin(10*np.pi*t)*np.exp(-t);
+		u = pos[..., 1:] - pos[..., :-1];
+		return u;
 
-	def pi_ySourceFunc(self, x, y, t):
-		return np.exp(-10*(x**2 + (y - self.X1[1])**2))*np.sin(2*np.pi*t);
+	def u_x_R_Func(self, y, t):
+		pos = np.zeros_like(t);
+		u = pos[..., 1:] - pos[..., :-1];
+		return u;
+
+	def u_y_B_Func(self, x, t):
+		pos = np.zeros_like(t);
+		u = pos[..., 1:] - pos[..., :-1];
+		return u;
 
 # class test():
 # 	def __init__(self):

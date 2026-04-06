@@ -216,7 +216,8 @@ class SEM3DspaceTime():
 		vals = np.tile([-1, 1, 1, -1], n_constraints);
 
 		Egamma0 = sp.csr_matrix((vals, (rows, cols)), shape = (n_constraints, nelem*nloc if glb_idx_offset_elem == 0 else glb_idx_offset_elem*nelem));
-		
+		B = sp.csr_matrix((np.ones(n_constraints), (np.arange(n_constraints), np.zeros(n_constraints))), shape = (n_constraints, 1));
+
 		if BC_L == 'essential':
 			n = np.array([0]);
 			m = np.arange(M);
@@ -237,6 +238,7 @@ class SEM3DspaceTime():
 			vals_L = np.tile([-1, 1], n_constraints);
 			Egamma0_L = sp.csr_matrix((vals_L, (rows_L, cols_L)), shape = (n_constraints, Egamma0.shape[1]));
 			Egamma0 = sp.vstack((Egamma0, Egamma0_L), format = 'csr');
+			B = sp.block_diag((B, sp.eye(n_constraints, format = 'csr')), format = 'csr');
 		if BC_R == 'essential':
 			n = np.array([N - 1]);
 			m = np.arange(M);
@@ -257,6 +259,7 @@ class SEM3DspaceTime():
 			vals_R = np.tile([-1, 1], n_constraints);
 			Egamma0_R = sp.csr_matrix((vals_R, (rows_R, cols_R)), shape = (n_constraints, Egamma0.shape[1]));
 			Egamma0 = sp.vstack((Egamma0, Egamma0_R), format = 'csr');
+			B = sp.block_diag((B, sp.eye(n_constraints, format = 'csr')), format = 'csr');
 		if BC_B == 'essential':
 			n = np.arange(N);
 			m = np.array([0]);
@@ -277,6 +280,7 @@ class SEM3DspaceTime():
 			vals_B = np.tile([-1, 1], n_constraints);
 			Egamma0_B = sp.csr_matrix((vals_B, (rows_B, cols_B)), shape = (n_constraints, Egamma0.shape[1]));
 			Egamma0 = sp.vstack((Egamma0, Egamma0_B), format = 'csr');
+			B = sp.block_diag((B, sp.eye(n_constraints, format = 'csr')), format = 'csr');
 		if BC_T == 'essential':
 			n = np.arange(N);
 			m = np.array([M - 1]);
@@ -297,7 +301,8 @@ class SEM3DspaceTime():
 			vals_T = np.tile([-1, 1], n_constraints);
 			Egamma0_T = sp.csr_matrix((vals_T, (rows_T, cols_T)), shape = (n_constraints, Egamma0.shape[1]));
 			Egamma0 = sp.vstack((Egamma0, Egamma0_T), format = 'csr');
-		return Egamma0;
+			B = sp.block_diag((B, sp.eye(n_constraints, format = 'csr')), format = 'csr');
+		return Egamma0, B;
 
 	def l2innerProduct(self, f, g, wx, wy, wt, metric, local = True):
 		if local:
@@ -344,7 +349,3 @@ class SEM3DspaceTime():
 		else:
 			raise NotImplementedError("Mass matrices for k > 0 not implemented yet.");
 		return M;
-
-	def pressureHodge(self, basis_k, basis_l, P_W, wx, wy, wt, opt_path = 'greedy'):
-		H = np.einsum('Kixyt, Kjxyt, Kxyt, x, y, t -> Kij', basis_k, basis_l, P_W, wx, wy, wt, optimize = opt_path);
-		return H;
