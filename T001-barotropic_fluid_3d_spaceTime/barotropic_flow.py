@@ -31,6 +31,7 @@ class barotropicFuild3DSpaceTimeSolver():
 		if not os.path.isdir(self.figAnimSaveDir): os.makedirs(self.figAnimSaveDir);
 		self.tol = 1e-10;
 		self.max_iter = 30;
+		self.iter_blend_factor = 0.3;
 
 	def assembleTopologicalOperators(self, sem: SEM3DspaceTime):
 		E10xy = sem.E10_xy();
@@ -204,8 +205,8 @@ class barotropicFuild3DSpaceTimeSolver():
 				
 				solution = SOLN[:main_block_size].reshape(-1, msh.N*msh.M, order = 'F');
 
-				phi_x_new = solution[self.idx_phi_x, :];
-				phi_y_new = solution[self.idx_phi_y, :];
+				phi_x_new = (1 - self.iter_blend_factor)*solution[self.idx_phi_x, :] + self.iter_blend_factor*phi_x_new if iteration > 1 else solution[self.idx_phi_x, :];
+				phi_y_new = (1 - self.iter_blend_factor)*solution[self.idx_phi_y, :] + self.iter_blend_factor*phi_y_new if iteration > 1 else solution[self.idx_phi_y, :];
 
 				det_J_new = self.detJacobianCalc(E10xy, phi_x_new, phi_y_new, sem, psi_u, psi_v);
 
@@ -215,10 +216,10 @@ class barotropicFuild3DSpaceTimeSolver():
 
 			pi_x[:msh.nNodes_per_elem, :, t_idx + 1] = solution[self.idx_pi_x, :].copy();
 			pi_y[:msh.nNodes_per_elem, :, t_idx + 1] = solution[self.idx_pi_y, :].copy();
-			u_x[:, :, t_idx + 1] = E10_t@phi_x_new;
-			u_y[:, :, t_idx + 1] = E10_t@phi_y_new;
-			phi_x[:, :, t_idx + 1] = phi_x_new.copy();
-			phi_y[:, :, t_idx + 1] = phi_y_new.copy();
+			phi_x[:, :, t_idx + 1] = solution[self.idx_phi_x, :].copy();
+			phi_y[:, :, t_idx + 1] = solution[self.idx_phi_y, :].copy();
+			u_x[:, :, t_idx + 1] = E10_t@phi_x[:, :, t_idx + 1];
+			u_y[:, :, t_idx + 1] = E10_t@phi_y[:, :, t_idx + 1];
 			pressure_r[t_idx + 1, ...] = (P_ref*((1/det_J_new)**gamma));
 			rho_r[t_idx + 1, ...] = rho0/det_J_new;
 
@@ -250,7 +251,7 @@ class barotropicFuild3DSpaceTimeSolver():
 
 		# Time text
 		time_text_obj = fig.text(0.25, 0.02, '', ha = 'center', fontsize = 10);
-		pressure_levels = np.linspace(pressure_r.min(), pressure_r.max(), 20);
+		pressure_levels = np.linspace(P_ref*0.9, P_ref*1.1, 20);
 		rho_levels = np.linspace(rho_r.min()*1.1, rho_r.max()*0.9, 5);
 
 		def update_frame(frame):
@@ -308,11 +309,11 @@ class barotropicFuild3DSpaceTimeSolver():
 
 if __name__ == '__main__':
 	# Number of elements
-	N = 12;
-	M = 2;
+	N = 14;
+	M = 3;
 	Ndt = 1000;
 	# Polynomial degree
-	p_xy = 3;
+	p_xy = 2;
 	p_t = 1;
 	k = 3;
 	case_defObj = caseSetup.waveTank();

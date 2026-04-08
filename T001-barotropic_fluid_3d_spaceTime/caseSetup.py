@@ -186,7 +186,7 @@ class waveTank():
 		self.mapping_parms = (0.,);
 		self.gravity_x = 0.;
 		self.gravity_y = 0.;
-		self.P_ref = 1000.0;
+		self.P_ref = 10.0;
 		self.P_ambient = self.P_ref;
 		self.gamma = 1.4;
 		self.BC_L_x = 'essential';
@@ -228,7 +228,7 @@ class waveTank():
 		return np.zeros_like(x);
 
 	def u_x_L_Func(self, y, t):
-		pos = 0.1*np.sin(10*np.pi*t)*np.exp(-t);
+		pos = -0.1*np.sin(10*np.pi*t)*np.exp(-t);
 		u = pos[..., 1:] - pos[..., :-1];
 		return u;
 
