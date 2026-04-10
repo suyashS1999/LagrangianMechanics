@@ -201,7 +201,7 @@ class barotropicFuild3DSpaceTimeSolver():
 
 				sys, F = self.assembleGlobalSysF(msh, M1inv_t, E10_t, E10xy, tEgamma0_loc_t, Egamma0_loc_t, Egamma0_x, Egamma0_y, Bc_x, Bc_y, H_xy, H_yx, pi_x[:, :, t_idx], pi_y[:, :, t_idx], phi_x[msh.p_t*msh.nNodes_per_elem:, :, t_idx], phi_y[msh.p_t*msh.nNodes_per_elem:, :, t_idx], gravity_source_x, gravity_source_y);
 
-				SOLN += la.spsolve(sys, F - sys@SOLN);
+				SOLN = la.spsolve(sys, F);
 				
 				solution = SOLN[:main_block_size].reshape(-1, msh.N*msh.M, order = 'F');
 

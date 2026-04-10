@@ -178,21 +178,21 @@ class hyperelasticSolid3DSpaceTimeSolver():
 
 		# Initialise gobal solution vector
 
-		phi_x, phi_y = np.zeros(((msh.p_t + 1)*msh.nNodes_per_elem, msh.N*msh.M, Ndt + 1)), np.zeros(((msh.p_t + 1)*msh.nNodes_per_elem, msh.N*msh.M, Ndt + 1));
+		phi_x, phi_y = np.zeros(((msh.p_t + 1)*msh.nNodes_per_elem, msh.N*msh.M, self.Ndt + 1)), np.zeros(((msh.p_t + 1)*msh.nNodes_per_elem, msh.N*msh.M, self.Ndt + 1));
 		phi_x[:, :, 0] = phi_x0;
 		phi_y[:, :, 0] = phi_y0;
-		pi_x, pi_y = np.zeros(((msh.p_t + 1)*msh.nNodes_per_elem, msh.N*msh.M, Ndt + 1)), np.zeros(((msh.p_t + 1)*msh.nNodes_per_elem, msh.N*msh.M, Ndt + 1));
+		pi_x, pi_y = np.zeros(((msh.p_t + 1)*msh.nNodes_per_elem, msh.N*msh.M, self.Ndt + 1)), np.zeros(((msh.p_t + 1)*msh.nNodes_per_elem, msh.N*msh.M, self.Ndt + 1));
 		# pi_x[:msh.nNodes_per_elem, :, 0] = pi_x0;
 		# pi_y[:msh.nNodes_per_elem, :, 0] = pi_y0;
-		u_x, u_y = np.zeros(((msh.p_t)*msh.nNodes_per_elem, msh.N*msh.M, Ndt + 1)), np.zeros(((msh.p_t)*msh.nNodes_per_elem, msh.N*msh.M, Ndt + 1));
+		u_x, u_y = np.zeros(((msh.p_t)*msh.nNodes_per_elem, msh.N*msh.M, self.Ndt + 1)), np.zeros(((msh.p_t)*msh.nNodes_per_elem, msh.N*msh.M, self.Ndt + 1));
 
-		rho_r = np.zeros((Ndt + 1, *det_J0.shape));
+		rho_r = np.zeros((self.Ndt + 1, *det_J0.shape));
 		rho_r[0, ...] = rho0/det_J0;
-		sigma11_r = np.zeros((Ndt + 1, *det_J0.shape));
+		sigma11_r = np.zeros((self.Ndt + 1, *det_J0.shape));
 		sigma11_r[0, ...] = sigma11;
-		sigma12_r = np.zeros((Ndt + 1, *det_J0.shape));
+		sigma12_r = np.zeros((self.Ndt + 1, *det_J0.shape));
 		sigma12_r[0, ...] = sigma12;
-		sigma22_r = np.zeros((Ndt + 1, *det_J0.shape));
+		sigma22_r = np.zeros((self.Ndt + 1, *det_J0.shape));
 		sigma22_r[0, ...] = sigma22;
 		main_block_size = (self.size_local_sys)*msh.N*msh.M;
 		SOLN = np.zeros(main_block_size + idx_gammas);
@@ -354,7 +354,7 @@ class hyperelasticSolid3DSpaceTimeSolver():
 
 		# Create animation
 		print("Creating flowmap animation...")
-		anim = FuncAnimation(fig, update_frame, frames = Ndt, interval = self.T/1000, repeat = True);
+		anim = FuncAnimation(fig, update_frame, frames = self.Ndt, interval = self.T/1000, repeat = True);
 		# anim.save('./%s_%ix%ix%i_dt%0.5f_p_xy%i_p_t%i_p_hiDOP%i.mp4'%(self.case_defObj.name, self.N, self.M, self.Ndt, self.T, self.p_xy, self.p_t, self.p_hiDOP), fps = 1/self.T, dpi = 300, writer = 'ffmpeg');
 
 		fig2 = plt.figure();

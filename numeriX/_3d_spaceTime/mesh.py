@@ -135,27 +135,28 @@ class mesh3dspaceTimeTransfinite():
 	def gridit(self, X):
 		return np.hstack(np.hstack((X[np.arange(self.N*self.M).reshape(self.N, self.M, order = 'F'), ...])));
 
-	def plotMesh(self):
-		fig = plt.figure();
-		ax = fig.add_subplot(111, projection = '3d');
+	def plotMesh(self, ax = None, color = 'cyan', alpha = 0.5, edgecolor = 'k', linewidth = 0.5):
+		if ax is None:
+			fig = plt.figure();
+			ax = fig.add_subplot(111, projection = '3d');
 		for i in range(self.x_hiDOP.shape[0]):
 			# Plot the surfaces of the 3D elements
 			# Face at xi = -1
-			ax.plot_surface(self.x_hiDOP[i, 0, :, :], self.y_hiDOP[i, 0, :, :], self.t_hiDOP[i, 0, :, :], color='cyan', alpha=0.5, edgecolor='k', linewidth=0.5)
+			ax.plot_surface(self.x_hiDOP[i, 0, :, :], self.y_hiDOP[i, 0, :, :], self.t_hiDOP[i, 0, :, :], color=color, alpha=alpha, edgecolor=edgecolor, linewidth=linewidth)
 			# Face at xi = 1
-			ax.plot_surface(self.x_hiDOP[i, -1, :, :], self.y_hiDOP[i, -1, :, :], self.t_hiDOP[i, -1, :, :], color='cyan', alpha=0.5, edgecolor='k', linewidth=0.5)
+			ax.plot_surface(self.x_hiDOP[i, -1, :, :], self.y_hiDOP[i, -1, :, :], self.t_hiDOP[i, -1, :, :], color=color, alpha=alpha, edgecolor=edgecolor, linewidth=linewidth)
 			# Face at eta = -1
-			ax.plot_surface(self.x_hiDOP[i, :, 0, :], self.y_hiDOP[i, :, 0, :], self.t_hiDOP[i, :, 0, :], color='cyan', alpha=0.5, edgecolor='k', linewidth=0.5)
+			ax.plot_surface(self.x_hiDOP[i, :, 0, :], self.y_hiDOP[i, :, 0, :], self.t_hiDOP[i, :, 0, :], color=color, alpha=alpha, edgecolor=edgecolor, linewidth=linewidth)
 			# Face at eta = 1
-			ax.plot_surface(self.x_hiDOP[i, :, -1, :], self.y_hiDOP[i, :, -1, :], self.t_hiDOP[i, :, -1, :], color='cyan', alpha=0.5, edgecolor='k', linewidth=0.5)
+			ax.plot_surface(self.x_hiDOP[i, :, -1, :], self.y_hiDOP[i, :, -1, :], self.t_hiDOP[i, :, -1, :], color=color, alpha=alpha, edgecolor=edgecolor, linewidth=linewidth)
 			# Face at tau = -1
-			ax.plot_surface(self.x_hiDOP[i, :, :, 0], self.y_hiDOP[i, :, :, 0], self.t_hiDOP[i, :, :, 0], color='cyan', alpha=0.5, edgecolor='k', linewidth=0.5)
+			ax.plot_surface(self.x_hiDOP[i, :, :, 0], self.y_hiDOP[i, :, :, 0], self.t_hiDOP[i, :, :, 0], color=color, alpha=alpha, edgecolor=edgecolor, linewidth=linewidth)
 			# Face at tau = 1
-			ax.plot_surface(self.x_hiDOP[i, :, :, -1], self.y_hiDOP[i, :, :, -1], self.t_hiDOP[i, :, :, -1], color='cyan', alpha=0.5, edgecolor='k', linewidth=0.5)
+			ax.plot_surface(self.x_hiDOP[i, :, :, -1], self.y_hiDOP[i, :, :, -1], self.t_hiDOP[i, :, :, -1], color=color, alpha=alpha, edgecolor=edgecolor, linewidth=linewidth)
 		ax.set_xlabel(r'$x$');
 		ax.set_ylabel(r'$y$');
 		ax.set_zlabel(r'$t$');
-		# ax.set_aspect('equal');
+		ax.set_aspect('equal');
 		# ax.set_axis_off();
 		return ax;
 
