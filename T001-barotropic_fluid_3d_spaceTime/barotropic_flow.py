@@ -32,6 +32,8 @@ class barotropicFuild3DSpaceTimeSolver():
 		self.tol = 1e-10;
 		self.max_iter = 30;
 		self.iter_blend_factor = 0.3;
+		self.anderson_depth = 4;
+		self.anderson_reg = 0.;
 
 	def assembleTopologicalOperators(self, sem: SEM3DspaceTime):
 		E10xy = sem.E10_xy();
@@ -105,6 +107,22 @@ class barotropicFuild3DSpaceTimeSolver():
 
 		return sys, F;
 
+	def _anderson_accelerate(self, g_history, f_history):
+		q = len(f_history)
+		if q == 0:
+			return g_history[-1]
+		F = np.column_stack(f_history)
+		G = F.T@F
+		K = np.empty((q + 1, q + 1))
+		K[:q, :q] = G + self.anderson_reg*np.eye(q)
+		K[:q, q] = 1.0
+		K[q, :q] = 1.0
+		K[q, q] = 0.0
+		rhs = np.zeros(q + 1)
+		rhs[q] = 1.0
+		alpha = np.linalg.solve(K, rhs)[:q]
+		X = np.column_stack(g_history)
+		return X@alpha
 
 	def main(self):
 		msh = mesh3dspaceTimeTransfinite(self.X0, self.X1, self.T, self.N, self.M, self.p_xy, self.p_t, self.case_defObj.Phi, self.case_defObj.dPhi, self.case_defObj.mapping_parms, self.p_hiDOP);
@@ -170,6 +188,8 @@ class barotropicFuild3DSpaceTimeSolver():
 		for t_idx in range(self.Ndt):
 			iteration = 0;
 			resd = 1;
+			anderson_g = []
+			anderson_f = []
 			c_x = np.zeros(1);
 			c_y = np.zeros(1);
 			if self.case_defObj.BC_L_x == 'essential':
@@ -194,19 +214,30 @@ class barotropicFuild3DSpaceTimeSolver():
 			Bc_y = B_y@c_y;
 			while iteration < self.max_iter and resd > self.tol:
 				iteration += 1;
-				P_W = P_ref*(1/det_J0)**gamma - P_ambient;
+				P_W = P_ref*(rho0/det_J0)**gamma - P_ambient;
 
 				H_xy = self.pressureHodge(psi_u, psi_v, P_W*msh.detJ_hiDOP*msh.J_hiDOP[:, -1, ...], msh.wx_hiDOP, msh.wy_hiDOP, msh.wt_hiDOP, opt_path = pressure_hodge_optimal_path);
 				H_yx = self.pressureHodge(psi_v, psi_u, P_W*msh.detJ_hiDOP*msh.J_hiDOP[:, -1, ...], msh.wx_hiDOP, msh.wy_hiDOP, msh.wt_hiDOP, opt_path = pressure_hodge_optimal_path);
 
-				sys, F = self.assembleGlobalSysF(msh, M1inv_t, E10_t, E10xy, tEgamma0_loc_t, Egamma0_loc_t, Egamma0_x, Egamma0_y, Bc_x, Bc_y, H_xy, H_yx, pi_x[:, :, t_idx], pi_y[:, :, t_idx], phi_x[msh.p_t*msh.nNodes_per_elem:, :, t_idx], phi_y[msh.p_t*msh.nNodes_per_elem:, :, t_idx], gravity_source_x, gravity_source_y);
+				sys, rhs = self.assembleGlobalSysF(msh, M1inv_t, E10_t, E10xy, tEgamma0_loc_t, Egamma0_loc_t, Egamma0_x, Egamma0_y, Bc_x, Bc_y, H_xy, H_yx, pi_x[:, :, t_idx], pi_y[:, :, t_idx], phi_x[msh.p_t*msh.nNodes_per_elem:, :, t_idx], phi_y[msh.p_t*msh.nNodes_per_elem:, :, t_idx], gravity_source_x, gravity_source_y);
 
-				SOLN = la.spsolve(sys, F);
+				SOLN_candidate = la.spsolve(sys, rhs)
+				anderson_g.append(SOLN_candidate)
+				anderson_f.append(SOLN_candidate - SOLN)
+				if len(anderson_g) > self.anderson_depth:
+					anderson_g.pop(0)
+					anderson_f.pop(0)
+
+				if len(anderson_g) == 1:
+					SOLN = SOLN_candidate
+				else:
+					SOLN = self._anderson_accelerate(anderson_g, anderson_f)
+				# SOLN = la.spsolve(sys, F);
 				
 				solution = SOLN[:main_block_size].reshape(-1, msh.N*msh.M, order = 'F');
 
-				phi_x_new = (1 - self.iter_blend_factor)*solution[self.idx_phi_x, :] + self.iter_blend_factor*phi_x_new if iteration > 1 else solution[self.idx_phi_x, :];
-				phi_y_new = (1 - self.iter_blend_factor)*solution[self.idx_phi_y, :] + self.iter_blend_factor*phi_y_new if iteration > 1 else solution[self.idx_phi_y, :];
+				phi_x_new = solution[self.idx_phi_x, :];
+				phi_y_new = solution[self.idx_phi_y, :];
 
 				det_J_new = self.detJacobianCalc(E10xy, phi_x_new, phi_y_new, sem, psi_u, psi_v);
 
@@ -220,7 +251,7 @@ class barotropicFuild3DSpaceTimeSolver():
 			phi_y[:, :, t_idx + 1] = solution[self.idx_phi_y, :].copy();
 			u_x[:, :, t_idx + 1] = E10_t@phi_x[:, :, t_idx + 1];
 			u_y[:, :, t_idx + 1] = E10_t@phi_y[:, :, t_idx + 1];
-			pressure_r[t_idx + 1, ...] = (P_ref*((1/det_J_new)**gamma));
+			pressure_r[t_idx + 1, ...] = (P_ref*((rho0/det_J_new)**gamma));
 			rho_r[t_idx + 1, ...] = rho0/det_J_new;
 
 		print('\n');
@@ -240,19 +271,18 @@ class barotropicFuild3DSpaceTimeSolver():
 		# ============================================================================
 		from matplotlib.animation import FuncAnimation
 
-		fig = plt.figure(figsize = (12, 3));
-		ax = fig.add_subplot(111);
+		fig = plt.figure();
+		ax = fig.add_subplot(111, projection = '3d');
 
 		ax.set_xlim(x_min - 0.05, x_max + 0.05);
 		ax.set_ylim(y_min - 0.05, y_max + 0.05);
-		ax.set_aspect('equal');
+		# ax.set_aspect('equal');
 		ax.set_xlabel(r'$x$');
 		ax.set_ylabel(r'$y$');
+		ax.set_zlabel(r'$\rho$');
 
 		# Time text
 		time_text_obj = fig.text(0.25, 0.02, '', ha = 'center', fontsize = 10);
-		pressure_levels = np.linspace(P_ref*0.9, P_ref*1.1, 20);
-		rho_levels = np.linspace(rho_r.min()*1.1, rho_r.max()*0.9, 5);
 
 		def update_frame(frame):
 			"""Update animation frame."""
@@ -265,22 +295,19 @@ class barotropicFuild3DSpaceTimeSolver():
 			u_y_curr = u_y_r[t_idx, :, :, :, -1];
 			u_y_curr = u_y_r[t_idx, :, :, :, -1];
 			pressure_r_curr = pressure_r[t_idx, :, :, :, -1];
-			# rho_r_curr = rho_r[t_idx, :, :, :, -1];
+			rho_r_curr = rho_r[t_idx, :, :, :, -1];
 
 			u_mag = np.sqrt(u_x_curr**2 + u_y_curr**2);
 			# Clear axes for redraw
 			ax.clear();
 
-			# Plot 1: Current flowmap positions
-			ax.contourf(msh.gridit(x_curr), msh.gridit(y_curr), msh.gridit(pressure_r_curr), cmap = 'inferno', levels = pressure_levels, alpha = 0.8, extend = 'both');
-			# ax.contour(msh.gridit(x_curr), msh.gridit(y_curr), msh.gridit(rho_r_curr), cmap = 'inferno', levels = rho_levels, extend = 'both');
-			ax.scatter(x_curr, y_curr, s = 15, c = u_mag, cmap = 'viridis', edgecolor = 'k', alpha = 1.0);
-			ax.quiver(x_curr.flatten(), y_curr.flatten(), u_x_curr.flatten(), u_y_curr.flatten(), angles = 'xy', scale_units = 'xy', color = 'red', scale = 10);
+			ax.plot_surface(msh.gridit(x_curr), msh.gridit(y_curr), msh.gridit(rho_r_curr), cmap = 'inferno');
+			ax.scatter(x_curr, y_curr, rho_r_curr, s = 15, c = u_mag, cmap = 'viridis', edgecolor = 'k', alpha = 1.0);
 			ax.set_xlim(x_min - 0.05, x_max + 0.05);
 			ax.set_ylim(y_min - 0.05, y_max + 0.05);
-			ax.set_aspect('equal');
 			ax.set_xlabel(r'$x$');
 			ax.set_ylabel(r'$y$');
+			ax.set_zlabel(r'$\rho$');
 
 			# Update time text
 			current_time = t_idx*self.T;
@@ -291,32 +318,84 @@ class barotropicFuild3DSpaceTimeSolver():
 		# Create animation
 		print("Creating flowmap animation...")
 		anim = FuncAnimation(fig, update_frame, frames = Ndt, interval = 50, repeat = True);
-		anim.save('./%s_%ix%ix%i_dt%0.5f_p_xy%i_p_t%i_p_hiDOP%i.mp4'%(self.case_defObj.name, self.N, self.M, self.Ndt, self.T, self.p_xy, self.p_t, self.p_hiDOP), fps = 20, dpi = 300, writer = 'ffmpeg');
 
-		fig2 = plt.figure();
-		ax2 = fig2.add_subplot(111);
-		ax2.contourf(msh.gridit(phi_x_r[-1, :, :, :, -1]), msh.gridit(phi_y_r[-1, :, :, :, -1]), msh.gridit(pressure_r[-1, :, :, :, -1]), cmap = 'inferno', levels = pressure_levels, alpha = 0.8, extend = 'both');
-		# ax.contour(msh.gridit(x_curr), msh.gridit(y_curr), msh.gridit(rho_r_curr), cmap = 'inferno', levels = rho_levels, extend = 'both');
-		ax2.scatter(phi_x_r[-1, :, :, :, -1], phi_y_r[-1, :, :, :, -1], s = 15, edgecolor = 'k', alpha = 1.0);
-		ax2.quiver(phi_x_r[-1, :, :, :, -1].flatten(), phi_y_r[-1, :, :, :, -1].flatten(), u_x_r[-1, :, :, :, -1].flatten(), u_y_r[-1, :, :, :, -1].flatten(), angles = 'xy', scale_units = 'xy', color = 'red', scale = 10);
-		ax2.set_xlim(x_min - 0.05, x_max + 0.05);
-		ax2.set_ylim(y_min - 0.05, y_max + 0.05);
-		ax2.set_aspect('equal');
-		ax2.set_xlabel(r'$x$');
-		ax2.set_ylabel(r'$y$');
+		# fig = plt.figure(figsize = (12, 3));
+		# ax = fig.add_subplot(111);
+
+		# ax.set_xlim(x_min - 0.05, x_max + 0.05);
+		# ax.set_ylim(y_min - 0.05, y_max + 0.05);
+		# ax.set_aspect('equal');
+		# ax.set_xlabel(r'$x$');
+		# ax.set_ylabel(r'$y$');
+
+		# # Time text
+		# time_text_obj = fig.text(0.25, 0.02, '', ha = 'center', fontsize = 10);
+		# pressure_levels = np.linspace(P_ref*0.9, P_ref*1.1, 20);
+		# rho_levels = np.linspace(rho_r.min()*1.1, rho_r.max()*0.9, 5);
+
+		# def update_frame(frame):
+		# 	"""Update animation frame."""
+		# 	t_idx = frame
+
+		# 	# Get current and reference positions
+		# 	x_curr = phi_x_r[t_idx, :, :, :, -1];
+		# 	y_curr = phi_y_r[t_idx, :, :, :, -1];
+		# 	u_x_curr = u_x_r[t_idx, :, :, :, -1];
+		# 	u_y_curr = u_y_r[t_idx, :, :, :, -1];
+		# 	u_y_curr = u_y_r[t_idx, :, :, :, -1];
+		# 	pressure_r_curr = pressure_r[t_idx, :, :, :, -1];
+		# 	rho_r_curr = rho_r[t_idx, :, :, :, -1];
+
+		# 	u_mag = np.sqrt(u_x_curr**2 + u_y_curr**2);
+		# 	# Clear axes for redraw
+		# 	ax.clear();
+
+		# 	# Plot 1: Current flowmap positions
+		# 	ax.contourf(msh.gridit(x_curr), msh.gridit(y_curr), msh.gridit(pressure_r_curr), cmap = 'inferno', levels = pressure_levels, alpha = 0.8, extend = 'both');
+		# 	# ax.contourf(msh.gridit(x_curr), msh.gridit(y_curr), msh.gridit(rho_r_curr), cmap = 'inferno', levels = rho_levels, extend = 'both');
+		# 	ax.scatter(x_curr, y_curr, s = 15, c = u_mag, cmap = 'viridis', edgecolor = 'k', alpha = 1.0);
+		# 	ax.quiver(x_curr.flatten(), y_curr.flatten(), u_x_curr.flatten(), u_y_curr.flatten(), angles = 'xy', scale_units = 'xy', color = 'red', scale = 10);
+		# 	ax.set_xlim(x_min - 0.05, x_max + 0.05);
+		# 	ax.set_ylim(y_min - 0.05, y_max + 0.05);
+		# 	ax.set_aspect('equal');
+		# 	ax.set_xlabel(r'$x$');
+		# 	ax.set_ylabel(r'$y$');
+
+		# 	# Update time text
+		# 	current_time = t_idx*self.T;
+		# 	time_text_obj.set_text(r'$t = {:.2f} s$'.format(current_time));
+
+		# 	return fig,
+
+		# # Create animation
+		# print("Creating flowmap animation...")
+		# anim = FuncAnimation(fig, update_frame, frames = Ndt, interval = 50, repeat = True);
+		# anim.save('./%s_%ix%ix%i_dt%0.5f_p_xy%i_p_t%i_p_hiDOP%i.mp4'%(self.case_defObj.name, self.N, self.M, self.Ndt, self.T, self.p_xy, self.p_t, self.p_hiDOP), fps = 20, dpi = 300, writer = 'ffmpeg');
+
+		# fig2 = plt.figure();
+		# ax2 = fig2.add_subplot(111);
+		# ax2.contourf(msh.gridit(phi_x_r[-1, :, :, :, -1]), msh.gridit(phi_y_r[-1, :, :, :, -1]), msh.gridit(pressure_r[-1, :, :, :, -1]), cmap = 'inferno', levels = pressure_levels, alpha = 0.8, extend = 'both');
+		# # ax.contour(msh.gridit(x_curr), msh.gridit(y_curr), msh.gridit(rho_r_curr), cmap = 'inferno', levels = rho_levels, extend = 'both');
+		# ax2.scatter(phi_x_r[-1, :, :, :, -1], phi_y_r[-1, :, :, :, -1], s = 15, edgecolor = 'k', alpha = 1.0);
+		# ax2.quiver(phi_x_r[-1, :, :, :, -1].flatten(), phi_y_r[-1, :, :, :, -1].flatten(), u_x_r[-1, :, :, :, -1].flatten(), u_y_r[-1, :, :, :, -1].flatten(), angles = 'xy', scale_units = 'xy', color = 'red', scale = 10);
+		# ax2.set_xlim(x_min - 0.05, x_max + 0.05);
+		# ax2.set_ylim(y_min - 0.05, y_max + 0.05);
+		# ax2.set_aspect('equal');
+		# ax2.set_xlabel(r'$x$');
+		# ax2.set_ylabel(r'$y$');
 
 		plt.show()
 
 if __name__ == '__main__':
 	# Number of elements
-	N = 14;
-	M = 3;
-	Ndt = 1000;
+	N = 5;
+	M = 5;
+	Ndt = 200;
 	# Polynomial degree
 	p_xy = 2;
 	p_t = 1;
 	k = 3;
-	case_defObj = caseSetup.waveTank();
+	case_defObj = caseSetup.blastWave();
 	solver = barotropicFuild3DSpaceTimeSolver(N, M, Ndt, p_xy, p_t, k, case_defObj);
 	solver.main();
 	# import cProfile

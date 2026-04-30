@@ -186,9 +186,9 @@ class waveTank():
 		self.mapping_parms = (0.,);
 		self.gravity_x = 0.;
 		self.gravity_y = 0.;
-		self.P_ref = 10.0;
+		self.P_ref = 1.0;
 		self.P_ambient = self.P_ref;
-		self.gamma = 1.4;
+		self.gamma = 1.;
 		self.BC_L_x = 'essential';
 		self.BC_R_x = 'essential';
 		self.BC_B_x = 'natural';
@@ -219,7 +219,7 @@ class waveTank():
 		return dx_xi, dx_eta, dy_xi, dy_eta, dt_tau;
 
 	def rho0Func(self, x, y):
-		return 10*np.ones_like(x);
+		return np.ones_like(x);
 
 	def pi_x0Func(self, x, y):
 		return np.zeros_like(x);
@@ -228,7 +228,7 @@ class waveTank():
 		return np.zeros_like(x);
 
 	def u_x_L_Func(self, y, t):
-		pos = -0.1*np.sin(10*np.pi*t)*np.exp(-t);
+		pos = -0.1*y*np.sin(np.sqrt(400*np.pi)*t);
 		u = pos[..., 1:] - pos[..., :-1];
 		return u;
 
@@ -238,6 +238,76 @@ class waveTank():
 		return u;
 
 	def u_y_B_Func(self, x, t):
+		pos = np.zeros_like(t);
+		u = pos[..., 1:] - pos[..., :-1];
+		return u;
+
+class blastWave():
+	def __init__(self):
+		self.name = 'blastWave';
+		self.X0 = [0., 1.];
+		self.X1 = [0., 1.];
+		self.T = 0.001;
+		self.mapping_parms = (0.,);
+		self.gravity_x = 0.;
+		self.gravity_y = 0.;
+		self.P_ref = 1.0;
+		self.P_ambient = self.P_ref;
+		self.gamma = 1.4;
+		self.BC_L_x = 'essential';
+		self.BC_R_x = 'natural';
+		self.BC_B_x = 'natural';
+		self.BC_T_x = 'natural';
+		self.BC_L_y = 'natural';
+		self.BC_R_y = 'natural';
+		self.BC_B_y = 'essential';
+		self.BC_T_y = 'natural';
+
+	def Phi(self,xi, eta, tau, X0, X1, T, Kx, Ky, c, i, j):
+		q = T*(1 + tau)/2;
+		r = X0[0] + ((X0[1] - X0[0])/Kx)*(i + (xi + 1)/2);
+		s = X1[0] + ((X1[1] - X1[0])/Ky)*(j + (eta + 1)/2);
+		x = r + 0.5*c*np.sin(2*np.pi*r)*np.sin(2*np.pi*s);
+		y = s - 0.5*c*np.sin(2*np.pi*r)*np.sin(2*np.pi*s);
+		t = q;
+		return x, y, t;
+
+	def dPhi(self, xi, eta, tau, X0, X1, T, Kx, Ky, c, i, j):
+		q = T*(1 + tau)/2;
+		r = X0[0] + ((X0[1] - X0[0])/Kx)*(i + (xi + 1)/2);
+		s = X1[0] + ((X1[1] - X1[0])/Ky)*(j + (eta + 1)/2);
+		dx_xi = ((X0[1] - X0[0])/Kx)/2*(1 + 0.5*c*2*np.pi*np.cos(2*np.pi*r)*np.sin(2*np.pi*s));
+		dx_eta = ((X1[1] - X1[0])/Ky)/2*(0.5*c*2*np.pi*np.sin(2*np.pi*r)*np.cos(2*np.pi*s));
+		dy_xi = ((X0[1] - X0[0])/Kx)/2*(-0.5*c*2*np.pi*np.cos(2*np.pi*r)*np.sin(2*np.pi*s));
+		dy_eta = ((X1[1] - X1[0])/Ky)/2*(1 - 0.5*c*2*np.pi*np.sin(2*np.pi*r)*np.cos(2*np.pi*s));
+		dt_tau = T/2*(q**0);
+		return dx_xi, dx_eta, dy_xi, dy_eta, dt_tau;
+
+	def rho0Func(self, x, y):
+		return 1 + 20*np.exp(-10*(x**2 + y**2));
+
+	def pi_x0Func(self, x, y):
+		return np.zeros_like(x);
+
+	def pi_y0Func(self, x, y):
+		return np.zeros_like(x);
+
+	def u_x_L_Func(self, y, t):
+		pos = np.zeros_like(t);
+		u = pos[..., 1:] - pos[..., :-1];
+		return u;
+
+	def u_x_R_Func(self, y, t):
+		pos = np.zeros_like(t);
+		u = pos[..., 1:] - pos[..., :-1];
+		return u;
+
+	def u_y_B_Func(self, x, t):
+		pos = np.zeros_like(t);
+		u = pos[..., 1:] - pos[..., :-1];
+		return u;
+
+	def u_y_T_Func(self, x, t):
 		pos = np.zeros_like(t);
 		u = pos[..., 1:] - pos[..., :-1];
 		return u;

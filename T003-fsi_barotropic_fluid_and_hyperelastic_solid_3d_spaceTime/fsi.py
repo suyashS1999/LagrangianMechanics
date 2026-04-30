@@ -240,7 +240,7 @@ class fsi3DSpaceTimeSolver():
 		phi_x0_fluid, phi_y0_fluid = np.tile(msh_fluid.x[:, :, :, 0].reshape(msh_fluid.N*msh_fluid.M, -1, order = 'F').T, (msh_fluid.p_t + 1, 1)), np.tile(msh_fluid.y[:, :, :, 0].reshape(msh_fluid.N*msh_fluid.M, -1, order = 'F').T, (msh_fluid.p_t + 1, 1));
 		rho0_fluid = self.case_defObj.rho0_f_Func(sem_fluid.reconstruct(phi_x0_fluid, psi0_fluid), sem_fluid.reconstruct(phi_y0_fluid, psi0_fluid));
 		det_J0_fluid = self.fluid_solver.detJacobianCalc(E10xy, phi_x0_fluid, phi_y0_fluid, sem_fluid, psi_u_fluid, psi_v_fluid);
-		P_W = self.case_defObj.P_ref*(1/det_J0_fluid)**self.case_defObj.gamma;
+		P_W = self.case_defObj.P_ref*(1/det_J0_fluid)**self.case_defObj.gamma - self.case_defObj.P_ambient;
 
 		_, M1inv_t_fluid = self.assembleMetricOperators(msh_fluid, sem_fluid, rho0_fluid);
 		gravity_source_x_fluid, gravity_source_y_fluid = self.computeSourceTerms(msh_fluid, sem_fluid, rho0_fluid*self.case_defObj.gravity_x, rho0_fluid*self.case_defObj.gravity_y, psi0_fluid);
@@ -353,7 +353,7 @@ class fsi3DSpaceTimeSolver():
 				phi_y_new_solid = solution_solid[self.idx_phi_y, :]
 
 				det_J_new_fluid = self.fluid_solver.detJacobianCalc(E10xy, phi_x_new_fluid, phi_y_new_fluid, sem_fluid, psi_u_fluid, psi_v_fluid);
-				P_W = self.case_defObj.P_ref*(1/det_J_new_fluid)**self.case_defObj.gamma;
+				P_W = self.case_defObj.P_ref*(rho0_fluid/det_J_new_fluid)**self.case_defObj.gamma - self.case_defObj.P_ambient;
 				F11_new, F12_new, F21_new, F22_new = self.solid_solver.getF(E10xy, phi_x_new_solid, phi_y_new_solid, sem_solid, psi_u_solid, psi_v_solid);
 				det_J_new_solid = self.solid_solver.detJacobian(F11_new, F12_new, F21_new, F22_new);
 				sigma11, sigma12, sigma22 = self.solid_solver.cauchy_stress(F11_new, F12_new, F21_new, F22_new);
@@ -368,7 +368,7 @@ class fsi3DSpaceTimeSolver():
 			phi_y_fluid[:, :, t_idx + 1] = solution_fluid[self.idx_phi_y, :].copy();
 			u_x_fluid[:, :, t_idx + 1] = E10_t@phi_x_fluid[:, :, t_idx + 1];
 			u_y_fluid[:, :, t_idx + 1] = E10_t@phi_y_fluid[:, :, t_idx + 1];
-			pressure_r[t_idx + 1, ...] = (self.case_defObj.P_ref*((1/det_J_new_fluid)**self.case_defObj.gamma));
+			pressure_r[t_idx + 1, ...] = (self.case_defObj.P_ref*((rho0_fluid/det_J_new_fluid)**self.case_defObj.gamma));
 			rho_r[t_idx + 1, ...] = rho0_fluid/det_J_new_fluid;
 
 			pi_x_solid[:msh_solid.nNodes_per_elem, :, t_idx + 1] = solution_solid[self.idx_pi_x, :].copy();
@@ -406,7 +406,7 @@ class fsi3DSpaceTimeSolver():
 				pickle.dump(soln_solid, solnFile, protocol = pickle.HIGHEST_PROTOCOL);
 				solnFile.close();
 		
-		self.animateFlowmap(soln_fluid, soln_solid, msh_fluid, msh_solid, sem_fluid, sem_solid);
+		# self.animateFlowmap(soln_fluid, soln_solid, msh_fluid, msh_solid, sem_fluid, sem_solid);
 		
 		return soln_fluid, soln_solid, msh_fluid, msh_solid, sem_fluid, sem_solid;
 
@@ -480,12 +480,13 @@ class fsi3DSpaceTimeSolver():
 
 		# Time text
 		time_text_obj = fig.text(0.25, 0.02, '', ha = 'center', fontsize = 10);
-		# rho_levels = np.linspace(rho_r.min()*1.1, rho_r.max()*0.9, 5);
+		rho_levels = np.linspace(rho_r.min()*1.1, rho_r.max()*0.9, 5);
 		# pressure_levels = np.linspace(pressure_r.min(), pressure_r.max(), 10);
-		# sigma_levels = np.linspace(sigma11_r.min()*1.1, sigma11_r.max()*0.9, 10);
-		rho_levels = np.linspace(1, 5, 10);
-		pressure_levels = np.linspace(30, 70, 20);
-		sigma_levels = np.linspace(-50, 50, 50);
+		pressure_levels = np.linspace(95, 105, 10);
+		sigma_levels = np.linspace(sigma11_r.min()*1.1, sigma11_r.max()*0.9, 10);
+		# rho_levels = np.linspace(1, 5, 10);
+		# pressure_levels = np.linspace(30, 70, 20);
+		# sigma_levels = np.linspace(-50, 50, 50);
 
 		def update_frame(frame):
 			"""Update animation frame."""
@@ -516,9 +517,9 @@ class fsi3DSpaceTimeSolver():
 			# ax.contourf(msh_fluid.gridit(x_curr_fluid), msh_fluid.gridit(y_curr_fluid), msh_fluid.gridit(rho_curr), cmap = 'inferno', levels = rho_levels, extend = 'both');
 			ax.contourf(msh_fluid.gridit(x_curr_fluid), msh_fluid.gridit(y_curr_fluid), msh_fluid.gridit(pressure_curr), cmap = 'inferno', levels = pressure_levels, extend = 'both');
 			# ax.scatter(x_curr_fluid, y_curr_fluid, s = 15, c = u_mag_fluid, cmap = 'viridis', edgecolor = 'k', alpha = 1.0);
-			ax.quiver(x_curr_fluid.flatten(), y_curr_fluid.flatten(), u_x_curr_fluid.flatten(), u_y_curr_fluid.flatten(), angles = 'xy', scale_units = 'xy', color = 'red', scale = 10);
+			ax.quiver(x_curr_fluid.flatten(), y_curr_fluid.flatten(), u_x_curr_fluid.flatten(), u_y_curr_fluid.flatten(), angles = 'xy', scale_units = 'xy', color = 'red', scale = 5);
 			ax.contourf(msh_solid.gridit(x_curr_solid), msh_solid.gridit(y_curr_solid), msh_solid.gridit(sigma11_curr), cmap = 'viridis', levels = sigma_levels, extend = 'both');
-			# ax.scatter(x_curr_solid, y_curr_solid, s = 15, c = u_mag_solid, cmap = 'viridis', edgecolor = 'k', alpha = 1.0);
+			# ax.scatter(x_curr_solid, y_curr_solid, s = 5, c = u_mag_solid, cmap = 'viridis', edgecolor = 'k', alpha = 1.0);
 			# ax.quiver(x_curr_solid.flatten(), y_curr_solid.flatten(), u_x_curr_solid.flatten(), u_y_curr_solid.flatten(), angles = 'xy', scale_units = 'xy', color = 'red', scale = 10);
 			ax.set_xlim(x_min - 0.05, x_max + 0.05);
 			ax.set_ylim(y_min - 0.05, y_max + 0.05);
@@ -534,8 +535,8 @@ class fsi3DSpaceTimeSolver():
 
 		# Create animation
 		print("Creating flowmap animation...")
-		anim = FuncAnimation(fig, update_frame, frames = self.Ndt, interval = self.T/1000, repeat = True);
-		# anim.save('%s/%s_%ix%ix%i_dt%0.5f_p_xy%i_p_t%i_p_hiDOP%i.mp4'%(self.figAnimSaveDir, self.case_defObj.name, self.N, self.M, self.Ndt, self.T, self.p_xy, self.p_t, self.p_hiDOP), fps = 1/self.T, dpi = 300, writer = 'ffmpeg');
+		anim = FuncAnimation(fig, update_frame, frames = Ndt, interval = self.T/1000, repeat = True);
+		anim.save('%s/%s_%ix%ix%i_dt%0.5f_p_xy%i_p_t%i_p_hiDOP%i.mp4'%(self.figAnimSaveDir, self.case_defObj.name, self.N, self.M, self.Ndt, self.T, self.p_xy, self.p_t, self.p_hiDOP), fps = 1/self.T, dpi = 300, writer = 'ffmpeg');
 
 		# fig2 = plt.figure();
 		# ax2 = fig2.add_subplot(111);
@@ -552,9 +553,9 @@ class fsi3DSpaceTimeSolver():
 
 if __name__ == '__main__':
 	# Number of elements
-	N = 8;
-	M = 16;
-	Ndt = 2000;
+	N = 4;
+	M = 3;
+	Ndt = 5000;
 	# Polynomial degree
 	p_xy = 3;
 	p_t = 1;

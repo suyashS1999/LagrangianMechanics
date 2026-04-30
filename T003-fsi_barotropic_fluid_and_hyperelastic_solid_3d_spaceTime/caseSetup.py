@@ -100,14 +100,14 @@ class setUpTemplate():
 class pistonTest():
 	def __init__(self):
 		self.name = 'pistonTest';
-		self.X0 = [0., 1.];
+		self.X0 = [0., 2.];
 		self.X1 = [0., 1.];
-		self.T = 0.0001;
+		self.T = 0.0005;
 		self.mapping_parms = ();
 		self.gravity_x = 0.;
-		self.gravity_y = 10.;
+		self.gravity_y = 2.;
 		self.gamma = 1.4;
-		self.P_ref = 50.0;
+		self.P_ref = 100.0;
 		self.P_ambient = self.P_ref;
 		self.Lambda = 432.099;
 		self.mu = 185.185;
@@ -122,7 +122,7 @@ class pistonTest():
 		self.BC_L_y_f = 'natural';
 		self.BC_R_y_f = 'natural';
 		self.BC_B_y_f = 'natural';
-		self.BC_T_y_f = 'essential';
+		self.BC_T_y_f = 'natural';
 
 		self.BC_L_x_s = 'essential';
 		self.BC_R_x_s = 'essential';
@@ -138,7 +138,7 @@ class pistonTest():
 		r = X0[0] + ((X0[1] - X0[0])/Kx)*(i + (xi + 1)/2);
 		s = X1[0] + ((X1[1] - X1[0])/Ky)*(j + (eta + 1)/2);
 		x = r;
-		y = 0.5 + 2*s;
+		y = 0.5 + s;
 		t = q;
 		return x, y, t;
 
@@ -149,7 +149,7 @@ class pistonTest():
 		dx_xi = ((X0[1] - X0[0])/Kx)/2*(r**0);
 		dx_eta = ((X1[1] - X1[0])/Ky)/2*(r*0);
 		dy_xi = ((X0[1] - X0[0])/Kx)/2*(s*0);
-		dy_eta = ((X1[1] - X1[0])/Ky)/2*(2*s**0);
+		dy_eta = ((X1[1] - X1[0])/Ky)/2*(s**0);
 		dt_tau = T/2*(q**0);
 		return dx_xi, dx_eta, dy_xi, dy_eta, dt_tau;
 
@@ -174,10 +174,10 @@ class pistonTest():
 		return dx_xi, dx_eta, dy_xi, dy_eta, dt_tau;
 
 	def rho0_f_Func(self, x, y):
-		return 1.*np.ones_like(x);
+		return np.ones_like(x);
 
 	def rho0_s_Func(self, x, y):
-		return 2.*np.ones_like(x);
+		return 2.*np.ones_like(x) + np.sin(1.5*np.pi*x);
 
 	def pi_x0_f_Func(self, x, y):
 		return np.zeros_like(x);
