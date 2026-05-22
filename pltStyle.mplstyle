@@ -39,7 +39,7 @@ image.cmap : inferno
 
 ## The three standard dash patterns.  These are scaled by the linewidth.
 #lines.dashed_pattern: 3.7, 1.6
-#lines.dashdot_pattern: 6.4, 1.6, 1, 1.6
+#lines.dashdot_pattern: 6.4, 1.6, 1
 #lines.dotted_pattern: 1, 1.65
 #lines.scale_dashes: True
 
