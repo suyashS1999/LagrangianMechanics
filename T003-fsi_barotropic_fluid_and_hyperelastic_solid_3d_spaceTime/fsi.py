@@ -1,7 +1,7 @@
 import numpy as np
-from numeriX._3d_spaceTime.mesh import mesh3dspaceTimeTransfinite
-from numeriX._3d_spaceTime.mimeticSEM import SEM3DspaceTime
-from numeriX.solution import Solution
+from numeriX_spaceTime._3d_spaceTime.mesh import mesh3dspaceTimeTransfinite
+from numeriX_spaceTime._3d_spaceTime.mimeticSEM import SEM3DspaceTime
+from numeriX_spaceTime.solution import Solution
 import importlib
 import matplotlib.pyplot as plt
 plt.style.use('/home/suyash/Uni/PhD/mimeticSEMvms/pltStyle.mplstyle')

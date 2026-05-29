@@ -1,8 +1,8 @@
 import numpy as np
 import scipy.sparse as sp
 import scipy.sparse.linalg as la
-import numeriX.mimeticMachinery as miMc
-from numeriX._3d_spaceTime.blockTransfiniteMesh import mesh3dspaceTimeTransfinite, blockMesh3dspaceTime
+import numeriX_spaceTime.mimeticMachinery as miMc
+from numeriX_spaceTime._3d_spaceTime.blockTransfiniteMesh import mesh3dspaceTimeTransfinite, blockMesh3dspaceTime
 
 class blockSEM3dspaceTime:
 	def __init__(self, bmesh: blockMesh3dspaceTime) -> None:

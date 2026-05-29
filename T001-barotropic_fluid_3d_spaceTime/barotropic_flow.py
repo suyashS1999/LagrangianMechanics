@@ -1,6 +1,6 @@
 import numpy as np
-from numeriX._3d_spaceTime.mesh import mesh3dspaceTimeTransfinite
-from numeriX._3d_spaceTime.mimeticSEM import SEM3DspaceTime
+from numeriX_spaceTime._3d_spaceTime.mesh import mesh3dspaceTimeTransfinite
+from numeriX_spaceTime._3d_spaceTime.mimeticSEM import SEM3DspaceTime
 import matplotlib.pyplot as plt
 plt.style.use('./pltStyle.mplstyle')
 import scipy.sparse as sp

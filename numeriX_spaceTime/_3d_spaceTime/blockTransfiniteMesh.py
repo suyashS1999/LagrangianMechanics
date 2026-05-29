@@ -1,5 +1,5 @@
 import numpy as np
-import numeriX.mimeticMachinery as miMc
+import numeriX_spaceTime.mimeticMachinery as miMc
 import scipy.sparse as sp
 import scipy.sparse.linalg as la
 import matplotlib.pyplot as plt

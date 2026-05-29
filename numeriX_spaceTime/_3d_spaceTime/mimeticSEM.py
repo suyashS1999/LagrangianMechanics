@@ -1,9 +1,9 @@
 import numpy as np
 import scipy.sparse as sp
 import scipy.sparse.linalg as la
-import numeriX.mimeticMachinery as miMc
+import numeriX_spaceTime.mimeticMachinery as miMc
 import matplotlib.pyplot as plt
-from numeriX._3d_spaceTime.mesh import mesh3dspaceTimeTransfinite
+from numeriX_spaceTime._3d_spaceTime.mesh import mesh3dspaceTimeTransfinite
 
 class SEM3DspaceTime():
 	def __init__(self, mesh: mesh3dspaceTimeTransfinite) -> None:

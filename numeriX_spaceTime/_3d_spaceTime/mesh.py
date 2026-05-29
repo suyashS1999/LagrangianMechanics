@@ -1,9 +1,9 @@
 import numpy as np
-import numeriX.mimeticMachinery as miMc
+import numeriX_spaceTime.mimeticMachinery as miMc
 import scipy.sparse as sp
 import scipy.sparse.linalg as la
 import matplotlib.pyplot as plt
-plt.style.use('/home/suyash/Uni/postdoc/mimeticSEMlagrangian/pltStyle.mplstyle')
+# plt.style.use('/home/suyash/Uni/postdoc/mimeticSEMlagrangian/pltStyle.mplstyle')
 
 class mesh3dspaceTimeTransfinite():
 	def __init__(self, X0, X1, T, N, M, p_xy, p_t, Phi, dPhi, mapping_parms, p_hiDOP) -> None:
