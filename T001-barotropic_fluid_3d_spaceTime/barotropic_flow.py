@@ -2,7 +2,7 @@ import numpy as np
 from numeriX._3d_spaceTime.mesh import mesh3dspaceTimeTransfinite
 from numeriX._3d_spaceTime.mimeticSEM import SEM3DspaceTime
 import matplotlib.pyplot as plt
-plt.style.use('/home/suyash/Uni/PhD/mimeticSEMvms/pltStyle.mplstyle')
+plt.style.use('./pltStyle.mplstyle')
 import scipy.sparse as sp
 import scipy.sparse.linalg as la
 import caseSetup
@@ -386,16 +386,257 @@ class barotropicFuild3DSpaceTimeSolver():
 
 		plt.show()
 
+	def main_triplePoint(self):
+		msh = mesh3dspaceTimeTransfinite(self.X0, self.X1, self.T, self.N, self.M, self.p_xy, self.p_t, self.case_defObj.Phi, self.case_defObj.dPhi, self.case_defObj.mapping_parms, self.p_hiDOP);
+		sem = SEM3DspaceTime(msh);
+		msh.transfiniteMesh();
+		msh.plotMesh();
+		plt.show();
+
+		# Local index slices for the different types of DoFs
+		self.idx_pi_x_st = slice(0, msh.p_t*msh.nNodes_per_elem);
+		self.idx_pi_y_st = slice(self.idx_pi_x_st.stop, self.idx_pi_x_st.stop + msh.p_t*msh.nNodes_per_elem);
+		self.idx_phi_x = slice(self.idx_pi_y_st.stop, self.idx_pi_y_st.stop + (msh.p_t + 1)*msh.nNodes_per_elem);
+		self.idx_phi_y = slice(self.idx_phi_x.stop, self.idx_phi_x.stop + (msh.p_t + 1)*msh.nNodes_per_elem);
+		self.idx_pi_x = slice(self.idx_phi_y.stop, self.idx_phi_y.stop + msh.nNodes_per_elem);
+		self.idx_pi_y = slice(self.idx_pi_x.stop, self.idx_pi_x.stop + msh.nNodes_per_elem);
+		self.size_local_sys = self.idx_pi_y.stop;
+
+		# Get mimetic topological operators
+		E10xy, E10_t, tEgamma0_loc_t, Egamma0_loc_t, Egamma0_x, Egamma0_y, B_x, B_y = self.assembleTopologicalOperators(sem);
+		idx_gammas = Egamma0_x.shape[0] + Egamma0_y.shape[0];
+
+		# Get initial coniditons and mimetic metric dependent operators
+		psi0 = sem.k_formBasis(0, msh.xi_hiDOP, msh.eta_hiDOP, msh.tau_hiDOP);
+		psi_u, psi_v, psi_t = sem.k_formBasis(1, msh.xi_hiDOP, msh.eta_hiDOP, msh.tau_hiDOP);
+
+		phi_x0, phi_y0 = np.tile(msh.x[:, :, :, 0].reshape(msh.N*msh.M, -1, order = 'F').T, (msh.p_t + 1, 1)), np.tile(msh.y[:, :, :, 0].reshape(msh.N*msh.M, -1, order = 'F').T, (msh.p_t + 1, 1));
+		phi_x0_r = sem.reconstruct(phi_x0, psi0);
+		phi_y0_r = sem.reconstruct(phi_y0, psi0);
+		block0_elemIdx = np.unique(np.where(phi_x0_r < 0.)[0]);
+		block1_elemIdx = np.unique(np.where((phi_x0_r > 0.)*(phi_y0_r > 0.))[0]);
+		block2_elemIdx = np.unique(np.where((phi_x0_r > 0.)*(phi_y0_r < 0.))[0]);
+
+		rho0 = np.zeros_like(phi_x0_r);
+		rho0[block0_elemIdx, ...] = self.case_defObj.rho0Func(phi_x0_r[block0_elemIdx, ...], phi_y0_r[block0_elemIdx, ...], 0);
+		rho0[block1_elemIdx, ...] = self.case_defObj.rho0Func(phi_x0_r[block1_elemIdx, ...], phi_y0_r[block1_elemIdx, ...], 1);
+		rho0[block2_elemIdx, ...] = self.case_defObj.rho0Func(phi_x0_r[block2_elemIdx, ...], phi_y0_r[block2_elemIdx, ...], 2);
+
+		det_J0 = self.detJacobianCalc(E10xy, phi_x0, phi_y0, sem, psi_u, psi_v);
+		M1_t, M1inv_t = self.assembleMetricOperators(msh, sem, rho0);
+		# Needs fixing for general initial conditions
+		# pi_x0 = np.einsum('Kil, lK -> iK', M1_t, self.case_defObj.pi_x0Func(phi_x0[:msh.p_t*msh.nNodes_per_elem, :], phi_y0[:msh.p_t*msh.nNodes_per_elem, :]));
+		# pi_y0 = np.einsum('Kil, lK -> iK', M1_t, self.case_defObj.pi_y0Func(phi_x0[:msh.p_t*msh.nNodes_per_elem, :], phi_y0[:msh.p_t*msh.nNodes_per_elem, :]));
+		gravity_source_x, gravity_source_y = np.zeros(psi0.shape[0]*psi0.shape[1]), np.zeros(psi0.shape[0]*psi0.shape[1]);
+
+		pressure_hodge_optimal_path = np.einsum_path('Kixyt, Kjxyt, Kxyt, x, y, t -> Kij', psi_u, psi_v, det_J0, msh.wx_hiDOP, msh.wy_hiDOP, msh.wt_hiDOP, optimize = 'optimal')[0];
+
+		# Initialise gobal solution vector
+		P_ambient = self.case_defObj.P_ambient;
+		gamma0 = self.case_defObj.gamma0;
+		gamma1 = self.case_defObj.gamma1;
+		gamma2 = self.case_defObj.gamma2;
+		P_ref0 = self.case_defObj.P_ref0;
+		P_ref1 = self.case_defObj.P_ref1;
+		P_ref2 = self.case_defObj.P_ref2;
+
+		phi_x, phi_y = np.zeros(((msh.p_t + 1)*msh.nNodes_per_elem, msh.N*msh.M, Ndt + 1)), np.zeros(((msh.p_t + 1)*msh.nNodes_per_elem, msh.N*msh.M, Ndt + 1));
+		phi_x[:, :, 0] = phi_x0;
+		phi_y[:, :, 0] = phi_y0;
+		pi_x, pi_y = np.zeros(((msh.p_t + 1)*msh.nNodes_per_elem, msh.N*msh.M, Ndt + 1)), np.zeros(((msh.p_t + 1)*msh.nNodes_per_elem, msh.N*msh.M, Ndt + 1));
+		# pi_x[:msh.nNodes_per_elem, :, 0] = pi_x0;
+		# pi_y[:msh.nNodes_per_elem, :, 0] = pi_y0;
+		u_x, u_y = np.zeros(((msh.p_t)*msh.nNodes_per_elem, msh.N*msh.M, Ndt + 1)), np.zeros(((msh.p_t)*msh.nNodes_per_elem, msh.N*msh.M, Ndt + 1));
+		pressure_r = np.zeros((Ndt + 1, *det_J0.shape));
+		pressure_r[0, block0_elemIdx, ...] = P_ref0*(rho0[block0_elemIdx, ...]/det_J0[block0_elemIdx, ...])**gamma0;
+		pressure_r[0, block1_elemIdx, ...] = P_ref1*(rho0[block1_elemIdx, ...]/det_J0[block1_elemIdx, ...])**gamma1;
+		pressure_r[0, block2_elemIdx, ...] = P_ref2*(rho0[block2_elemIdx, ...]/det_J0[block2_elemIdx, ...])**gamma2;
+		P_W = np.zeros_like(det_J0);
+
+		rho_r = np.zeros((Ndt + 1, *det_J0.shape));
+		rho_r[0, ...] = rho0/det_J0;
+		main_block_size = (self.size_local_sys)*msh.N*msh.M;
+		SOLN = np.zeros(main_block_size + idx_gammas);
+
+		left_elem_idx = np.arange(0, msh.N*msh.M, msh.N);
+		right_elem_idx = np.arange(msh.N - 1, msh.N*msh.M, msh.N);
+		bottom_elem_idx = np.arange(0, msh.N, 1);
+		top_elem_idx = np.arange(msh.N*(msh.M - 1), msh.N*msh.M, 1);
+
+		# Start time march
+		for t_idx in range(self.Ndt):
+			iteration = 0;
+			resd = 1;
+			anderson_g = []
+			anderson_f = []
+			c_x = np.zeros(1);
+			c_y = np.zeros(1);
+			if self.case_defObj.BC_L_x == 'essential':
+				c_x = np.concatenate((c_x, self.case_defObj.u_x_L_Func(msh.y[left_elem_idx, 0, :-1, :], t_idx*msh.T + msh.t[left_elem_idx, 0, :-1, :]).flatten(), self.case_defObj.u_x_L_Func(msh.y[left_elem_idx[-1], 0, -1, :], t_idx*msh.T + msh.t[left_elem_idx[-1], 0, -1, :]).flatten()));
+			if self.case_defObj.BC_R_x == 'essential':
+				c_x = np.concatenate((c_x, self.case_defObj.u_x_R_Func(msh.y[right_elem_idx, -1, :-1, :], t_idx*msh.T + msh.t[right_elem_idx, -1, :-1, :]).flatten(), self.case_defObj.u_x_R_Func(msh.y[right_elem_idx[-1], -1, -1, :], t_idx*msh.T + msh.t[right_elem_idx[-1], -1, -1, :]).flatten()));
+			if self.case_defObj.BC_B_x == 'essential':
+				c_x = np.concatenate((c_x, self.case_defObj.u_x_B_Func(msh.x[bottom_elem_idx, :-1, 0, :], t_idx*msh.T + msh.t[bottom_elem_idx, :-1, 0, :]).flatten(), self.case_defObj.u_x_B_Func(msh.x[bottom_elem_idx[-1], -1, 0, :], t_idx*msh.T + msh.t[bottom_elem_idx[-1], -1, 0, :]).flatten()));
+			if self.case_defObj.BC_T_x == 'essential':
+				c_x = np.concatenate((c_x, self.case_defObj.u_x_T_Func(msh.x[top_elem_idx, :-1, -1, :], t_idx*msh.T + msh.t[top_elem_idx, :-1, -1, :]).flatten(), self.case_defObj.u_x_T_Func(msh.x[top_elem_idx[-1], -1, -1, :], t_idx*msh.T + msh.t[top_elem_idx[-1], -1, -1, :]).flatten()));
+
+			if self.case_defObj.BC_L_y == 'essential':
+				c_y = np.concatenate((c_y, self.case_defObj.u_y_L_Func(msh.y[left_elem_idx, 0, :-1, :], t_idx*msh.T + msh.t[left_elem_idx, 0, :-1, :]).flatten(), self.case_defObj.u_y_L_Func(msh.y[left_elem_idx[-1], 0, -1, :], t_idx*msh.T + msh.t[left_elem_idx[-1], 0, -1, :]).flatten()));
+			if self.case_defObj.BC_R_y == 'essential':
+				c_y = np.concatenate((c_y, self.case_defObj.u_y_R_Func(msh.y[right_elem_idx, -1, :-1, :], t_idx*msh.T + msh.t[right_elem_idx, -1, :-1, :]).flatten(), self.case_defObj.u_y_R_Func(msh.y[right_elem_idx[-1], -1, -1, :], t_idx*msh.T + msh.t[right_elem_idx[-1], -1, -1, :]).flatten()));
+			if self.case_defObj.BC_B_y == 'essential':
+				c_y = np.concatenate((c_y, self.case_defObj.u_y_B_Func(msh.x[bottom_elem_idx, :-1, 0, :], t_idx*msh.T + msh.t[bottom_elem_idx, :-1, 0, :]).flatten(), self.case_defObj.u_y_B_Func(msh.x[bottom_elem_idx[-1], -1, 0, :], t_idx*msh.T + msh.t[bottom_elem_idx[-1], -1, 0, :]).flatten()));
+			if self.case_defObj.BC_T_y == 'essential':
+				c_y = np.concatenate((c_y, self.case_defObj.u_y_T_Func(msh.x[top_elem_idx, :-1, -1, :], t_idx*msh.T + msh.t[top_elem_idx, :-1, -1, :]).flatten(), self.case_defObj.u_y_T_Func(msh.x[top_elem_idx[-1], -1, -1, :], t_idx*msh.T + msh.t[top_elem_idx[-1], -1, -1, :]).flatten()));
+
+			Bc_x = B_x@c_x;
+			Bc_y = B_y@c_y;
+			while iteration < self.max_iter and resd > self.tol:
+				iteration += 1;
+				P_W[:] = 0.0;
+				P_W[block0_elemIdx, ...] = P_ref0*(rho0[block0_elemIdx, ...]/det_J0[block0_elemIdx, ...])**gamma0 - P_ambient;
+				P_W[block1_elemIdx, ...] = P_ref1*(rho0[block1_elemIdx, ...]/det_J0[block1_elemIdx, ...])**gamma1 - P_ambient;
+				P_W[block2_elemIdx, ...] = P_ref2*(rho0[block2_elemIdx, ...]/det_J0[block2_elemIdx, ...])**gamma2 - P_ambient;
+
+				H_xy = self.pressureHodge(psi_u, psi_v, P_W*msh.detJ_hiDOP*msh.J_hiDOP[:, -1, ...], msh.wx_hiDOP, msh.wy_hiDOP, msh.wt_hiDOP, opt_path = pressure_hodge_optimal_path);
+				H_yx = self.pressureHodge(psi_v, psi_u, P_W*msh.detJ_hiDOP*msh.J_hiDOP[:, -1, ...], msh.wx_hiDOP, msh.wy_hiDOP, msh.wt_hiDOP, opt_path = pressure_hodge_optimal_path);
+
+				sys, rhs = self.assembleGlobalSysF(msh, M1inv_t, E10_t, E10xy, tEgamma0_loc_t, Egamma0_loc_t, Egamma0_x, Egamma0_y, Bc_x, Bc_y, H_xy, H_yx, pi_x[:, :, t_idx], pi_y[:, :, t_idx], phi_x[msh.p_t*msh.nNodes_per_elem:, :, t_idx], phi_y[msh.p_t*msh.nNodes_per_elem:, :, t_idx], gravity_source_x, gravity_source_y);
+
+				SOLN_candidate = la.spsolve(sys, rhs)
+				anderson_g.append(SOLN_candidate)
+				anderson_f.append(SOLN_candidate - SOLN)
+				if len(anderson_g) > self.anderson_depth:
+					anderson_g.pop(0)
+					anderson_f.pop(0)
+
+				if len(anderson_g) == 1:
+					SOLN = SOLN_candidate
+				else:
+					SOLN = self._anderson_accelerate(anderson_g, anderson_f)
+				# SOLN = la.spsolve(sys, F);
+				
+				solution = SOLN[:main_block_size].reshape(-1, msh.N*msh.M, order = 'F');
+
+				phi_x_new = solution[self.idx_phi_x, :];
+				phi_y_new = solution[self.idx_phi_y, :];
+
+				det_J_new = self.detJacobianCalc(E10xy, phi_x_new, phi_y_new, sem, psi_u, psi_v);
+
+				resd = np.linalg.norm(det_J_new - det_J0);
+				det_J0 = det_J_new.copy();
+				print(f't = {(t_idx + 1)*self.T:0.4f},		Iteration: {iteration},		residual: {resd:0.4e}', end = '\r');
+
+			if np.isnan(resd):
+				print("\nNaN detected in residual. Stopping simulation.")
+				break;
+
+			pi_x[:msh.nNodes_per_elem, :, t_idx + 1] = solution[self.idx_pi_x, :].copy();
+			pi_y[:msh.nNodes_per_elem, :, t_idx + 1] = solution[self.idx_pi_y, :].copy();
+			phi_x[:, :, t_idx + 1] = solution[self.idx_phi_x, :].copy();
+			phi_y[:, :, t_idx + 1] = solution[self.idx_phi_y, :].copy();
+			u_x[:, :, t_idx + 1] = E10_t@phi_x[:, :, t_idx + 1];
+			u_y[:, :, t_idx + 1] = E10_t@phi_y[:, :, t_idx + 1];
+			pressure_r[t_idx + 1, block0_elemIdx, ...] = (P_ref0*((rho0[block0_elemIdx, ...]/det_J_new[block0_elemIdx, ...])**gamma0));
+			pressure_r[t_idx + 1, block1_elemIdx, ...] = (P_ref1*((rho0[block1_elemIdx, ...]/det_J_new[block1_elemIdx, ...])**gamma1));
+			pressure_r[t_idx + 1, block2_elemIdx, ...] = (P_ref2*((rho0[block2_elemIdx, ...]/det_J_new[block2_elemIdx, ...])**gamma2));
+			rho_r[t_idx + 1, ...] = rho0/det_J_new;
+		
+			
+		print('\n');
+		
+		phi_x_r = sem.reconstruct(phi_x, psi0);
+		phi_y_r = sem.reconstruct(phi_y, psi0);
+		u_x_r = sem.reconstruct(u_x, psi_t);
+		u_y_r = sem.reconstruct(u_y, psi_t);
+
+		x_max = np.max(phi_x_r);
+		x_min = np.min(phi_x_r);
+		y_max = np.max(phi_y_r);
+		y_min = np.min(phi_y_r);
+		
+		# ============================================================================
+		# Animation of the Flowmap
+		# ============================================================================
+		from matplotlib.animation import FuncAnimation
+
+		fig = plt.figure();
+		ax = fig.add_subplot(111);
+
+		ax.set_xlim(x_min - 0.05, x_max + 0.05);
+		ax.set_ylim(y_min - 0.05, y_max + 0.05);
+		ax.set_aspect('equal');
+		ax.set_xlabel(r'$x$');
+		ax.set_ylabel(r'$y$');
+
+		# Time text
+		time_text_obj = fig.text(0.25, 0.02, '', ha = 'center', fontsize = 10);
+		pressure_levels = np.linspace(0.1, 1, 20);
+		rho_levels = np.linspace(0.125, 1.0, 5);
+
+		def update_frame(frame):
+			"""Update animation frame."""
+			t_idx = frame
+
+			# Get current and reference positions
+			x_curr = phi_x_r[t_idx, :, :, :, -1];
+			y_curr = phi_y_r[t_idx, :, :, :, -1];
+			u_x_curr = u_x_r[t_idx, :, :, :, -1];
+			u_y_curr = u_y_r[t_idx, :, :, :, -1];
+			u_y_curr = u_y_r[t_idx, :, :, :, -1];
+			pressure_r_curr = pressure_r[t_idx, :, :, :, -1];
+			rho_r_curr = rho_r[t_idx, :, :, :, -1];
+
+			u_mag = np.sqrt(u_x_curr**2 + u_y_curr**2);
+			# Clear axes for redraw
+			ax.clear();
+
+			# Plot 1: Current flowmap positions
+			# ax.contourf(msh.gridit(x_curr), msh.gridit(y_curr), msh.gridit(pressure_r_curr), cmap = 'inferno', levels = pressure_levels, alpha = 0.8, extend = 'both');
+			ax.contourf(msh.gridit(x_curr), msh.gridit(y_curr), msh.gridit(rho_r_curr), cmap = 'inferno', levels = rho_levels, extend = 'both');
+			ax.scatter(x_curr, y_curr, s = 15, c = u_mag, cmap = 'viridis', edgecolor = 'k', alpha = 1.0);
+			ax.quiver(x_curr.flatten(), y_curr.flatten(), u_x_curr.flatten(), u_y_curr.flatten(), angles = 'xy', scale_units = 'xy', color = 'red', scale = 10);
+			ax.set_xlim(x_min - 0.05, x_max + 0.05);
+			ax.set_ylim(y_min - 0.05, y_max + 0.05);
+			ax.set_aspect('equal');
+			ax.set_xlabel(r'$x$');
+			ax.set_ylabel(r'$y$');
+
+			# Update time text
+			current_time = t_idx*self.T;
+			time_text_obj.set_text(r'$t = {:.2f} s$'.format(current_time));
+
+			return fig,
+
+		# Create animation
+		print("Creating flowmap animation...")
+		anim = FuncAnimation(fig, update_frame, frames = Ndt, interval = 50, repeat = True);
+		# anim.save('./%s_%ix%ix%i_dt%0.5f_p_xy%i_p_t%i_p_hiDOP%i.mp4'%(self.case_defObj.name, self.N, self.M, self.Ndt, self.T, self.p_xy, self.p_t, self.p_hiDOP), fps = 20, dpi = 300, writer = 'ffmpeg');
+
+		fig2 = plt.figure();
+		ax2 = fig2.add_subplot(111);
+		# ax2.contourf(msh.gridit(phi_x_r[-1, :, :, :, -1]), msh.gridit(phi_y_r[-1, :, :, :, -1]), msh.gridit(pressure_r[-1, :, :, :, -1]), cmap = 'inferno', levels = pressure_levels, alpha = 0.8, extend = 'both');
+		ax2.contourf(msh.gridit(phi_x_r[-1, :, :, :, -1]), msh.gridit(phi_y_r[-1, :, :, :, -1]), msh.gridit(rho_r[-1, :, :, :, -1]), cmap = 'inferno', levels = rho_levels, extend = 'both');
+		ax2.scatter(phi_x_r[-1, :, :, :, -1], phi_y_r[-1, :, :, :, -1], s = 15, edgecolor = 'k', alpha = 1.0);
+		ax2.quiver(phi_x_r[-1, :, :, :, -1].flatten(), phi_y_r[-1, :, :, :, -1].flatten(), u_x_r[-1, :, :, :, -1].flatten(), u_y_r[-1, :, :, :, -1].flatten(), angles = 'xy', scale_units = 'xy', color = 'red', scale = 10);
+		ax2.set_xlim(x_min - 0.05, x_max + 0.05);
+		ax2.set_ylim(y_min - 0.05, y_max + 0.05);
+		ax2.set_aspect('equal');
+		ax2.set_xlabel(r'$x$');
+		ax2.set_ylabel(r'$y$');
+
+		plt.show()
+
 if __name__ == '__main__':
 	# Number of elements
-	N = 5;
-	M = 5;
-	Ndt = 200;
+	N = 3;
+	M = 3;
+	Ndt = 2000;
 	# Polynomial degree
-	p_xy = 2;
-	p_t = 1;
-	k = 3;
-	case_defObj = caseSetup.blastWave();
+	p_xy = 4;
+	p_t = 2;
+	k = 4;
+	case_defObj = caseSetup.osciallting_square_bubble(P_ratio=0.85);
 	solver = barotropicFuild3DSpaceTimeSolver(N, M, Ndt, p_xy, p_t, k, case_defObj);
 	solver.main();
 	# import cProfile

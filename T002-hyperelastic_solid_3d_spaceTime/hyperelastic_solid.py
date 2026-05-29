@@ -2,7 +2,7 @@ import numpy as np
 from numeriX._3d_spaceTime.mesh import mesh3dspaceTimeTransfinite
 from numeriX._3d_spaceTime.mimeticSEM import SEM3DspaceTime
 import matplotlib.pyplot as plt
-plt.style.use('/home/suyash/Uni/PhD/mimeticSEMvms/pltStyle.mplstyle')
+plt.style.use('./pltStyle.mplstyle')
 import scipy.sparse as sp
 import scipy.sparse.linalg as la
 import caseSetup
@@ -329,6 +329,8 @@ class hyperelasticSolid3DSpaceTimeSolver():
 			u_x_curr = u_x_r[t_idx, :, :, :, -1];
 			u_y_curr = u_y_r[t_idx, :, :, :, -1];
 			u_y_curr = u_y_r[t_idx, :, :, :, -1];
+			x_grid = msh.gridit(x_curr);
+			y_grid = msh.gridit(y_curr);
 			# rho_r_curr = rho_r[t_idx, :, :, :, -1];
 
 			u_mag = np.sqrt(u_x_curr**2 + u_y_curr**2);
@@ -337,8 +339,28 @@ class hyperelasticSolid3DSpaceTimeSolver():
 
 			# Plot 1: Current flowmap positions
 			# ax.contour(msh.gridit(x_curr), msh.gridit(y_curr), msh.gridit(rho_r_curr), cmap = 'inferno', levels = rho_levels, extend = 'both');
-			ax.contourf(msh.gridit(x_curr), msh.gridit(y_curr), msh.gridit(sigma11_r[t_idx, :, :, :, -1]), cmap = 'inferno', levels = sigma_levels, extend = 'both');
+			# ax.contourf(msh.gridit(x_curr), msh.gridit(y_curr), msh.gridit(sigma11_r[t_idx, :, :, :, -1]), cmap = 'inferno', levels = sigma_levels, extend = 'both');
 			ax.scatter(x_curr, y_curr, s = 15, c = u_mag, cmap = 'viridis', edgecolor = 'k', alpha = 1.0);
+			nx, ny = x_grid.shape
+			# Lines in xi-direction
+			for j in range(ny):
+				ax.plot(
+					x_grid[:, j],
+					y_grid[:, j],
+					color='black',
+					linewidth=0.5,
+					alpha=0.7
+				)
+
+			# Lines in eta-direction
+			for i in range(nx):
+				ax.plot(
+					x_grid[i, :],
+					y_grid[i, :],
+					color='black',
+					linewidth=0.5,
+					alpha=0.7
+				)
 			ax.quiver(x_curr.flatten(), y_curr.flatten(), u_x_curr.flatten(), u_y_curr.flatten(), angles = 'xy', scale_units = 'xy', color = 'red', scale = 10);
 			ax.set_xlim(x_min - 0.05, x_max + 0.05);
 			ax.set_ylim(y_min - 0.05, y_max + 0.05);
@@ -379,7 +401,7 @@ if __name__ == '__main__':
 	p_xy = 2;
 	p_t = 2;
 	k = 3;
-	case_defObj = caseSetup.cooksMembrane();
+	case_defObj = caseSetup.movingMesh();
 	solver = hyperelasticSolid3DSpaceTimeSolver(N, M, Ndt, p_xy, p_t, k, case_defObj);
 	solver.main();
 	# import cProfile

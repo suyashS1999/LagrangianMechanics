@@ -304,6 +304,244 @@ class SEM3DspaceTime():
 			B = sp.block_diag((B, sp.eye(n_constraints, format = 'csr')), format = 'csr');
 		return Egamma0, B;
 
+	# def Egamma0_normalVelocity(self, E10_t, F11, F12, F21, F22, glb_idx_offset_x = 0, glb_idx_offset_y = 0, size_local_sys = 0, BC_L = 'natural', BC_R = 'natural', BC_T = 'natural', BC_B = 'natural'):
+	# 	nConstraints_LR = (self.p_xy + 1)*(self.p_t)*((self.N - 1)*self.M);
+	# 	nConstraints_BT = (self.p_xy + 1)*(self.p_t)*(self.N*(self.M - 1));
+	# 	nCols = self.N*self.M*size_local_sys;
+	# 	Egamma0_normal_LR = np.zeros((nConstraints_LR, nCols));
+	# 	Egamma0_normal_BT = np.zeros((nConstraints_BT, nCols));
+
+	# 	nConstraints_essential = (self.p_xy + 1)*(self.p_t)*(self.N*(BC_T == 'essential') + self.M*(BC_R == 'essential') + self.N*(BC_B == 'essential') + self.M*(BC_L == 'essential'));
+	# 	Egamma0_normal_essential = np.zeros((nConstraints_essential, nCols));
+
+	# 	basis_idx_L = np.arange(0, self.mesh.nNodes_per_elem*self.mesh.p_t, self.mesh.p_xy + 1);
+	# 	basis_idx_R = np.arange(self.mesh.p_xy, self.mesh.nNodes_per_elem*self.mesh.p_t, self.mesh.p_xy + 1);
+	# 	basis_idx_B = (np.arange(self.mesh.p_t)[:, None]*self.mesh.nNodes_per_elem + np.arange(0, self.mesh.p_xy + 1, 1)).ravel();
+	# 	basis_idx_T = (np.arange(self.mesh.p_t)[:, None]*self.mesh.nNodes_per_elem + np.arange(self.mesh.p_xy*(self.mesh.p_xy + 1), self.mesh.nNodes_per_elem, 1)).ravel();
+
+	# 	psi_t_L = self.basisEval(1, self.mesh.xi_hiDOP[[0]], self.mesh.eta_hiDOP, self.mesh.tau_hiDOP)[-1][basis_idx_L, ...];
+	# 	psi_t_R = self.basisEval(1, self.mesh.xi_hiDOP[[-1]], self.mesh.eta_hiDOP, self.mesh.tau_hiDOP)[-1][basis_idx_R, ...];
+	# 	psi_t_B = self.basisEval(1, self.mesh.xi_hiDOP, self.mesh.eta_hiDOP[[0]], self.mesh.tau_hiDOP)[-1][basis_idx_B, ...];
+	# 	psi_t_T = self.basisEval(1, self.mesh.xi_hiDOP, self.mesh.eta_hiDOP[[-1]], self.mesh.tau_hiDOP)[-1][basis_idx_T, ...];
+
+	# 	XI_L, ETA_L, TAU_L = np.meshgrid(self.mesh.xi_hiDOP[[0]], self.mesh.eta_hiDOP, self.mesh.tau_hiDOP, indexing = 'ij');
+	# 	XI_R, ETA_R, TAU_R = np.meshgrid(self.mesh.xi_hiDOP[[-1]], self.mesh.eta_hiDOP, self.mesh.tau_hiDOP, indexing = 'ij');
+	# 	XI_B, ETA_B, TAU_B = np.meshgrid(self.mesh.xi_hiDOP, self.mesh.eta_hiDOP[[0]], self.mesh.tau_hiDOP, indexing = 'ij');
+	# 	XI_T, ETA_T, TAU_T = np.meshgrid(self.mesh.xi_hiDOP, self.mesh.eta_hiDOP[[-1]], self.mesh.tau_hiDOP, indexing = 'ij');
+
+	# 	one = np.array([1]);
+
+	# 	# T-B interfaces
+	# 	row_counter = 0;
+	# 	for j in range(self.mesh.M - 1):
+	# 		for i in range(self.mesh.N):
+	# 			elem_idx = i + self.mesh.N*j;
+	# 			row_slice = slice((row_counter)*self.mesh.p_t*(self.mesh.p_xy + 1), (row_counter + 1)*self.mesh.p_t*(self.mesh.p_xy + 1));
+	# 			row_counter += 1;
+
+	# 			F0_11, F0_12, F0_21, F0_22, F0_t = self.mesh.get_J(XI_T, ETA_T, TAU_T, i, j);
+	# 			detJ0 = F0_11*F0_22 - F0_12*F0_21;
+	# 			ref_normal_x_T = 1/detJ0*F0_21;
+	# 			ref_normal_x_T[0, ...] = 1/detJ0[0, ...]*(F0_22[0, ...]*(-1/np.sqrt(2)) - F0_21[0, ...]*(-1/np.sqrt(2)));
+	# 			ref_normal_x_T[-1, ...] = 1/detJ0[-1, ...]*(F0_22[-1, ...]*(1/np.sqrt(2)) - F0_21[-1, ...]*(-1/np.sqrt(2)));
+	# 			ref_normal_y_T = -1/detJ0*F0_11;
+	# 			ref_normal_y_T[0, ...] = 1/detJ0[0, ...]*(-F0_12[0, ...]*(-1/np.sqrt(2)) + F0_11[0, ...]*(-1/np.sqrt(2)));
+	# 			ref_normal_y_T[-1, ...] = 1/detJ0[-1, ...]*(-F0_12[-1, ...]*(1/np.sqrt(2)) + F0_11[-1, ...]*(-1/np.sqrt(2)));
+	# 			ref_normal_x_B = -1/detJ0*F0_21;
+	# 			ref_normal_x_B[0, ...] = 1/detJ0[0, ...]*(F0_22[0, ...]*(-1/np.sqrt(2)) - F0_21[0, ...]*(1/np.sqrt(2)));
+	# 			ref_normal_x_B[-1, ...] = 1/detJ0[-1, ...]*(F0_22[-1, ...]*(1/np.sqrt(2)) - F0_21[-1, ...]*(1/np.sqrt(2)));
+	# 			ref_normal_y_B = 1/detJ0*F0_11;
+	# 			ref_normal_y_B[0, ...] = 1/detJ0[0, ...]*(-F0_12[0, ...]*(-1/np.sqrt(2)) + F0_11[0, ...]*(1/np.sqrt(2)));
+	# 			ref_normal_y_B[-1, ...] = 1/detJ0[-1, ...]*(-F0_12[-1, ...]*(1/np.sqrt(2)) + F0_11[-1, ...]*(1/np.sqrt(2)));
+
+	# 			detJ_T = F11[i + self.mesh.N*j, :, -1:, :]*F22[i + self.mesh.N*j, :, -1:, :] - F12[i + self.mesh.N*j, :, -1:, :]*F21[i + self.mesh.N*j, :, -1:, :];
+	# 			normal_x_T = 1/detJ_T*(F22[i + self.mesh.N*j, :, -1:, :]*ref_normal_x_T - F21[i + self.mesh.N*j, :, -1:, :]*ref_normal_y_T);
+	# 			normal_y_T = 1/detJ_T*(-F12[i + self.mesh.N*j, :, -1:, :]*ref_normal_x_T + F11[i + self.mesh.N*j, :, -1:, :]*ref_normal_y_T);
+	# 			norm_mag = np.sqrt(normal_x_T**2 + normal_y_T**2);
+	# 			normal_x_T /= norm_mag;
+	# 			normal_y_T /= norm_mag;
+
+	# 			detJ_B = F11[i + self.mesh.N*(j + 1), :, 0:1, :]*F22[i + self.mesh.N*(j + 1), :, 0:1, :] - F12[i + self.mesh.N*(j + 1), :, 0:1, :]*F21[i + self.mesh.N*(j + 1), :, 0:1, :];
+	# 			normal_x_B = 1/detJ_B*(F22[i + self.mesh.N*(j + 1), :, 0:1, :]*ref_normal_x_B - F21[i + self.mesh.N*(j + 1), :, 0:1, :]*ref_normal_y_B);
+	# 			normal_y_B = 1/detJ_B*(-F12[i + self.mesh.N*(j + 1), :, 0:1, :]*ref_normal_x_B + F11[i + self.mesh.N*(j + 1), :, 0:1, :]*ref_normal_y_B);
+	# 			norm_mag = np.sqrt(normal_x_B**2 + normal_y_B**2);
+	# 			normal_x_B /= norm_mag;
+	# 			normal_y_B /= norm_mag;
+
+	# 			metric_TB = 1/F0_t**2*((F0_21*F0_t)**2 + (F0_11*F0_t)**2)**0.5;
+		
+	# 			M1t_inv = np.linalg.inv(self.l2innerProduct(psi_t_T, psi_t_T, self.mesh.wx_hiDOP, one, self.mesh.wt_hiDOP, metric_TB));
+	# 			constraint_x_T = self.l2innerProduct(psi_t_T, psi_t_T, self.mesh.wx_hiDOP, one, self.mesh.wt_hiDOP, normal_x_T*metric_TB)@E10_t[basis_idx_T, :];
+	# 			Egamma0_normal_BT[row_slice, glb_idx_offset_x + elem_idx*size_local_sys:glb_idx_offset_x + elem_idx*size_local_sys + self.mesh.nNodes_per_elem*(self.mesh.p_t + 1)] = M1t_inv@constraint_x_T;
+
+	# 			constraint_y_T = self.l2innerProduct(psi_t_T, psi_t_T, self.mesh.wx_hiDOP, one, self.mesh.wt_hiDOP, normal_y_T*metric_TB)@E10_t[basis_idx_T, :];
+	# 			Egamma0_normal_BT[row_slice, glb_idx_offset_y + elem_idx*size_local_sys:glb_idx_offset_y + elem_idx*size_local_sys + self.mesh.nNodes_per_elem*(self.mesh.p_t + 1)] = M1t_inv@constraint_y_T;
+				
+	# 			constraint_x_B = self.l2innerProduct(psi_t_T, psi_t_T, self.mesh.wx_hiDOP, one, self.mesh.wt_hiDOP, normal_x_B*metric_TB)@E10_t[basis_idx_B, :];
+	# 			Egamma0_normal_BT[row_slice, glb_idx_offset_x + (elem_idx + self.mesh.N)*size_local_sys:glb_idx_offset_x + (elem_idx + self.mesh.N)*size_local_sys + self.mesh.nNodes_per_elem*(self.mesh.p_t + 1)] = M1t_inv@constraint_x_B;
+
+	# 			constraint_y_B = self.l2innerProduct(psi_t_T, psi_t_T, self.mesh.wx_hiDOP, one, self.mesh.wt_hiDOP, normal_y_B*metric_TB)@E10_t[basis_idx_B, :];
+	# 			Egamma0_normal_BT[row_slice, glb_idx_offset_y + (elem_idx + self.mesh.N)*size_local_sys:glb_idx_offset_y + (elem_idx + self.mesh.N)*size_local_sys + self.mesh.nNodes_per_elem*(self.mesh.p_t + 1)] = M1t_inv@constraint_y_B;
+
+	# 			if j == 0 and BC_B == 'essential':  # bottom boundary
+	# 				row_slice_b = slice((i)*self.mesh.p_t*(self.mesh.p_xy + 1), (i + 1)*self.mesh.p_t*(self.mesh.p_xy + 1));
+	# 				detJ_B = F11[i + self.mesh.N*j, :, 0:1, :]*F22[i + self.mesh.N*j, :, 0:1, :] - F12[i + self.mesh.N*j, :, 0:1, :]*F21[i + self.mesh.N*j, :, 0:1, :];
+	# 				normal_x_B = 1/detJ_B*(F22[i + self.mesh.N*j, :, 0:1, :]*ref_normal_x_B - F21[i + self.mesh.N*j, :, 0:1, :]*ref_normal_y_B);
+	# 				normal_y_B = 1/detJ_B*(-F12[i + self.mesh.N*j, :, 0:1, :]*ref_normal_x_B + F11[i + self.mesh.N*j, :, 0:1, :]*ref_normal_y_B);
+	# 				norm_mag = np.sqrt(normal_x_B**2 + normal_y_B**2);
+	# 				normal_x_B /= norm_mag;
+	# 				normal_y_B /= norm_mag;
+
+	# 				metric_B = 1/F0_t**2*((F0_21*F0_t)**2 + (F0_11*F0_t)**2)**0.5;
+			
+	# 				constraint_x_B_b = self.l2innerProduct(psi_t_T, psi_t_T, self.mesh.wx_hiDOP, one, self.mesh.wt_hiDOP, normal_x_B*metric_B)@E10_t[basis_idx_B, :];
+	# 				Egamma0_normal_essential[row_slice_b, glb_idx_offset_x + elem_idx*size_local_sys:glb_idx_offset_x + elem_idx*size_local_sys + self.mesh.nNodes_per_elem*(self.mesh.p_t + 1)] = M1t_inv@constraint_x_B_b;
+
+	# 				constraint_y_B_b = self.l2innerProduct(psi_t_T, psi_t_T, self.mesh.wx_hiDOP, one, self.mesh.wt_hiDOP, normal_y_B*metric_B)@E10_t[basis_idx_B, :];
+	# 				Egamma0_normal_essential[row_slice_b, glb_idx_offset_y + elem_idx*size_local_sys:glb_idx_offset_y + elem_idx*size_local_sys + self.mesh.nNodes_per_elem*(self.mesh.p_t + 1)] = M1t_inv@constraint_y_B_b;
+
+	# 			if j == self.mesh.M - 2 and BC_T == 'essential':  # top boundary
+	# 				row_slice_t = slice((i)*self.mesh.p_t*(self.mesh.p_xy + 1) + (BC_B == 'essential')*self.N*self.mesh.p_t*(self.mesh.p_xy + 1), (i + 1)*self.mesh.p_t*(self.mesh.p_xy + 1) + (BC_B == 'essential')*self.N*self.mesh.p_t*(self.mesh.p_xy + 1));
+	# 				detJ_T = F11[i + self.mesh.N*(j + 1), :, -1:, :]*F22[i + self.mesh.N*(j + 1), :, -1:, :] - F12[i + self.mesh.N*(j + 1), :, -1:, :]*F21[i + self.mesh.N*(j + 1), :, -1:, :];
+	# 				normal_x_T = 1/detJ_T*(F22[i + self.mesh.N*(j + 1), :, -1:, :]*ref_normal_x_T - F21[i + self.mesh.N*(j + 1), :, -1:, :]*ref_normal_y_T);
+	# 				normal_y_T = 1/detJ_T*(-F12[i + self.mesh.N*(j + 1), :, -1:, :]*ref_normal_x_T + F11[i + self.mesh.N*(j + 1), :, -1:, :]*ref_normal_y_T);
+	# 				norm_mag = np.sqrt(normal_x_T**2 + normal_y_T**2);
+	# 				normal_x_T /= norm_mag;
+	# 				normal_y_T /= norm_mag;
+
+	# 				metric_T = 1/F0_t**2*((F0_21*F0_t)**2 + (F0_11*F0_t)**2)**0.5;
+			
+	# 				constraint_x_T_b = self.l2innerProduct(psi_t_T, psi_t_T, self.mesh.wx_hiDOP, one, self.mesh.wt_hiDOP, normal_x_T*metric_T)@E10_t[basis_idx_T, :];
+	# 				Egamma0_normal_essential[row_slice_t, glb_idx_offset_x + (elem_idx + self.mesh.N)*size_local_sys:glb_idx_offset_x + (elem_idx + self.mesh.N)*size_local_sys + self.mesh.nNodes_per_elem*(self.mesh.p_t + 1)] = M1t_inv@constraint_x_T_b;
+
+	# 				constraint_y_T_b = self.l2innerProduct(psi_t_T, psi_t_T, self.mesh.wx_hiDOP, one, self.mesh.wt_hiDOP, normal_y_T*metric_T)@E10_t[basis_idx_T, :];
+	# 				Egamma0_normal_essential[row_slice_t, glb_idx_offset_y + (elem_idx + self.mesh.N)*size_local_sys:glb_idx_offset_y + (elem_idx + self.mesh.N)*size_local_sys + self.mesh.nNodes_per_elem*(self.mesh.p_t + 1)] = M1t_inv@constraint_y_T_b;
+		
+	# 	# L-R interfaces
+	# 	row_counter = 0;
+	# 	for i in range(self.mesh.N - 1):
+	# 		for j in range(self.mesh.M):
+	# 			elem_idx = i + self.mesh.N*j;
+	# 			row_slice = slice((row_counter)*self.mesh.p_t*(self.mesh.p_xy + 1), (row_counter + 1)*self.mesh.p_t*(self.mesh.p_xy + 1));
+	# 			row_counter += 1;
+
+	# 			F0_11, F0_12, F0_21, F0_22, F0_t = self.mesh.get_J(XI_R, ETA_R, TAU_R, i, j);
+	# 			detJ0 = F0_11*F0_22 - F0_12*F0_21;
+	# 			ref_normal_x_R = -1/detJ0*F0_22;
+	# 			ref_normal_x_R[:, 0, ...] = 1/detJ0[:, 0, ...]*(F0_22[:, 0, ...]*(-1/np.sqrt(2)) - F0_21[:, 0, ...]*(-1/np.sqrt(2)));
+	# 			ref_normal_x_R[:, -1, ...] = 1/detJ0[:, -1, ...]*(F0_22[:, -1, ...]*(-1/np.sqrt(2)) - F0_21[:, -1, ...]*(1/np.sqrt(2)));
+	# 			ref_normal_y_R = 1/detJ0*F0_12;
+	# 			ref_normal_y_R[:, 0, ...] = 1/detJ0[:, 0, ...]*(-F0_12[:, 0, ...]*(-1/np.sqrt(2)) + F0_11[:, 0, ...]*(-1/np.sqrt(2)));
+	# 			ref_normal_y_R[:, -1, ...] = 1/detJ0[:, -1, ...]*(-F0_12[:, -1, ...]*(-1/np.sqrt(2)) + F0_11[:, -1, ...]*(1/np.sqrt(2)));
+	# 			ref_normal_x_L = 1/detJ0*F0_22;
+	# 			ref_normal_x_L[:, 0, ...] = 1/detJ0[:, 0, ...]*(F0_22[:, 0, ...]*(1/np.sqrt(2)) - F0_21[:, 0, ...]*(-1/np.sqrt(2)));
+	# 			ref_normal_x_L[:, -1, ...] = 1/detJ0[:, -1, ...]*(F0_22[:, -1, ...]*(1/np.sqrt(2)) - F0_21[:, -1, ...]*(1/np.sqrt(2)));
+	# 			ref_normal_y_L = -1/detJ0*F0_12;
+	# 			ref_normal_y_L[:, 0, ...] = 1/detJ0[:, 0, ...]*(-F0_12[:, 0, ...]*(1/np.sqrt(2)) + F0_11[:, 0, ...]*(-1/np.sqrt(2)));
+	# 			ref_normal_y_L[:, -1, ...] = 1/detJ0[:, -1, ...]*(-F0_12[:, -1, ...]*(1/np.sqrt(2)) + F0_11[:, -1, ...]*(1/np.sqrt(2)));
+
+	# 			detJ_R = F11[i + self.mesh.N*j, -1:, :, :]*F22[i + self.mesh.N*j, -1:, :, :] - F12[i + self.mesh.N*j, -1:, :, :]*F21[i + self.mesh.N*j, -1:, :, :];
+	# 			normal_x_R = 1/detJ_R*(F22[i + self.mesh.N*j, -1:, :, :]*ref_normal_x_R - F21[i + self.mesh.N*j, -1:, :, :]*ref_normal_y_R);
+	# 			normal_y_R = 1/detJ_R*(-F12[i + self.mesh.N*j, -1:, :, :]*ref_normal_x_R + F11[i + self.mesh.N*j, -1:, :, :]*ref_normal_y_R);
+	# 			norm_mag = np.sqrt(normal_x_R**2 + normal_y_R**2);
+	# 			normal_x_R /= norm_mag;
+	# 			normal_y_R /= norm_mag;
+
+	# 			detJ_L = F11[i + 1 + self.mesh.N*j, 0:1, :, :]*F22[i + 1 + self.mesh.N*j, 0:1, :, :] - F12[i + 1 + self.mesh.N*j, 0:1, :, :]*F21[i + 1 + self.mesh.N*j, 0:1, :, :];
+	# 			normal_x_L = 1/detJ_L*(F22[i + 1 + self.mesh.N*j, 0:1, :, :]*ref_normal_x_L - F21[i + 1 + self.mesh.N*j, 0:1, :, :]*ref_normal_y_L);
+	# 			normal_y_L = 1/detJ_L*(-F12[i + 1 + self.mesh.N*j, 0:1, :, :]*ref_normal_x_L + F11[i + 1 + self.mesh.N*j, 0:1, :, :]*ref_normal_y_L);
+	# 			norm_mag = np.sqrt(normal_x_L**2 + normal_y_L**2);
+	# 			normal_x_L /= norm_mag;
+	# 			normal_y_L /= norm_mag;
+
+	# 			metric_LR = 1/F0_t**2*((F0_22*F0_t)**2 + (F0_12*F0_t)**2)**0.5;
+		
+	# 			M1t_inv = np.linalg.inv(self.l2innerProduct(psi_t_R, psi_t_R, one, self.mesh.wy_hiDOP, self.mesh.wt_hiDOP, metric_LR));
+	# 			constraint_x_R = self.l2innerProduct(psi_t_R, psi_t_R, one, self.mesh.wy_hiDOP, self.mesh.wt_hiDOP, normal_x_R*metric_LR)@E10_t[basis_idx_R, :];
+	# 			Egamma0_normal_LR[row_slice, glb_idx_offset_x + elem_idx*size_local_sys:glb_idx_offset_x + elem_idx*size_local_sys + self.mesh.nNodes_per_elem*(self.mesh.p_t + 1)] = M1t_inv@constraint_x_R;
+
+	# 			constraint_y_R = self.l2innerProduct(psi_t_R, psi_t_R, one, self.mesh.wy_hiDOP, self.mesh.wt_hiDOP, normal_y_R*metric_LR)@E10_t[basis_idx_R, :];
+	# 			Egamma0_normal_LR[row_slice, glb_idx_offset_y + elem_idx*size_local_sys:glb_idx_offset_y + elem_idx*size_local_sys + self.mesh.nNodes_per_elem*(self.mesh.p_t + 1)] = M1t_inv@constraint_y_R;
+				
+	# 			constraint_x_L = self.l2innerProduct(psi_t_L, psi_t_L, one, self.mesh.wy_hiDOP, self.mesh.wt_hiDOP, normal_x_L*metric_LR)@E10_t[basis_idx_L, :];
+	# 			Egamma0_normal_LR[row_slice, glb_idx_offset_x + (elem_idx + 1)*size_local_sys:glb_idx_offset_x + (elem_idx + 1)*size_local_sys + self.mesh.nNodes_per_elem*(self.mesh.p_t + 1)] = M1t_inv@constraint_x_L;
+
+	# 			constraint_y_L = self.l2innerProduct(psi_t_L, psi_t_L, one, self.mesh.wy_hiDOP, self.mesh.wt_hiDOP, normal_y_L*metric_LR)@E10_t[basis_idx_L, :];
+	# 			Egamma0_normal_LR[row_slice, glb_idx_offset_y + (elem_idx + 1)*size_local_sys:glb_idx_offset_y + (elem_idx + 1)*size_local_sys + self.mesh.nNodes_per_elem*(self.mesh.p_t + 1)] = M1t_inv@constraint_y_L;
+
+	# 			if i == 0 and BC_L == 'essential':  # left boundary
+	# 				row_slice_l = slice((j)*self.mesh.p_t*(self.mesh.p_xy + 1) + ((BC_T == 'essential') + (BC_B == 'essential'))*self.N*self.mesh.p_t*(self.mesh.p_xy + 1), (j + 1)*self.mesh.p_t*(self.mesh.p_xy + 1) + ((BC_T == 'essential') + (BC_B == 'essential'))*self.N*self.mesh.p_t*(self.mesh.p_xy + 1));
+	# 				detJ_L = F11[i + self.mesh.N*j, 0:1, :, :]*F22[i + self.mesh.N*j, 0:1, :, :] - F12[i + self.mesh.N*j, 0:1, :, :]*F21[i + self.mesh.N*j, 0:1, :, :];
+	# 				normal_x_L = 1/detJ_L*(F22[i + self.mesh.N*j, 0:1, :, :]*ref_normal_x_L - F21[i + self.mesh.N*j, 0:1, :, :]*ref_normal_y_L);
+	# 				normal_y_L = 1/detJ_L*(-F12[i + self.mesh.N*j, 0:1, :, :]*ref_normal_x_L + F11[i + self.mesh.N*j, 0:1, :, :]*ref_normal_y_L);
+	# 				norm_mag = np.sqrt(normal_x_L**2 + normal_y_L**2);
+	# 				normal_x_L /= norm_mag;
+	# 				normal_y_L /= norm_mag;
+
+	# 				metric_L = 1/F0_t**2*((F0_22*F0_t)**2 + (F0_12*F0_t)**2)**0.5;
+			
+	# 				constraint_x_L_b = self.l2innerProduct(psi_t_R, psi_t_R, one, self.mesh.wy_hiDOP, self.mesh.wt_hiDOP, normal_x_L*metric_L)@E10_t[basis_idx_L, :];
+	# 				Egamma0_normal_essential[row_slice_l, glb_idx_offset_x + elem_idx*size_local_sys:glb_idx_offset_x + elem_idx*size_local_sys + self.mesh.nNodes_per_elem*(self.mesh.p_t + 1)] = M1t_inv@constraint_x_L_b;
+
+	# 				constraint_y_L_b = self.l2innerProduct(psi_t_R, psi_t_R, one, self.mesh.wy_hiDOP, self.mesh.wt_hiDOP, normal_y_L*metric_L)@E10_t[basis_idx_L, :];
+	# 				Egamma0_normal_essential[row_slice_l, glb_idx_offset_y + elem_idx*size_local_sys:glb_idx_offset_y + elem_idx*size_local_sys + self.mesh.nNodes_per_elem*(self.mesh.p_t + 1)] = M1t_inv@constraint_y_L_b;
+
+	# 			if i == self.mesh.N - 2 and BC_R == 'essential':  # right boundary
+	# 				row_slice_r = slice((j)*self.mesh.p_t*(self.mesh.p_xy + 1) + ((BC_T == 'essential')*self.N + (BC_B == 'essential')*self.N + (BC_L == 'essential')*self.M)*self.mesh.p_t*(self.mesh.p_xy + 1), (j + 1)*self.mesh.p_t*(self.mesh.p_xy + 1) + ((BC_T == 'essential')*self.N + (BC_B == 'essential')*self.N + (BC_L == 'essential')*self.M)*self.mesh.p_t*(self.mesh.p_xy + 1));
+	# 				detJ_R = F11[i + self.mesh.N*j + 1, -1:, :, :]*F22[i + self.mesh.N*j + 1, -1:, :, :] - F12[i + self.mesh.N*j + 1, -1:, :, :]*F21[i + self.mesh.N*j + 1, -1:, :, :];
+	# 				normal_x_R = 1/detJ_R*(F22[i + self.mesh.N*j + 1, -1:, :, :]*ref_normal_x_R - F21[i + self.mesh.N*j + 1, -1:, :, :]*ref_normal_y_R);
+	# 				normal_y_R = 1/detJ_R*(-F12[i + self.mesh.N*j + 1, -1:, :, :]*ref_normal_x_R + F11[i + self.mesh.N*j + 1, -1:, :, :]*ref_normal_y_R);
+	# 				norm_mag = np.sqrt(normal_x_R**2 + normal_y_R**2);
+	# 				normal_x_R /= norm_mag;
+	# 				normal_y_R /= norm_mag;
+
+	# 				metric_R = 1/F0_t**2*((F0_22*F0_t)**2 + (F0_12*F0_t)**2)**0.5;
+			
+	# 				constraint_x_R_b = self.l2innerProduct(psi_t_R, psi_t_R, one, self.mesh.wy_hiDOP, self.mesh.wt_hiDOP, normal_x_R*metric_R)@E10_t[basis_idx_R, :];
+	# 				Egamma0_normal_essential[row_slice_r, glb_idx_offset_x + (elem_idx + 1)*size_local_sys:glb_idx_offset_x + (elem_idx + 1)*size_local_sys + self.mesh.nNodes_per_elem*(self.mesh.p_t + 1)] = M1t_inv@constraint_x_R_b;
+
+	# 				constraint_y_R_b = self.l2innerProduct(psi_t_R, psi_t_R, one, self.mesh.wy_hiDOP, self.mesh.wt_hiDOP, normal_y_R*metric_R)@E10_t[basis_idx_R, :];
+	# 				Egamma0_normal_essential[row_slice_r, glb_idx_offset_y + (elem_idx + 1)*size_local_sys:glb_idx_offset_y + (elem_idx + 1)*size_local_sys + self.mesh.nNodes_per_elem*(self.mesh.p_t + 1)] = M1t_inv@constraint_y_R_b;
+
+	# 	Egamma0_normal = np.vstack((Egamma0_normal_LR, Egamma0_normal_BT));
+
+	# 	B = sp.bmat([[np.ones((Egamma0_normal.shape[0], 1)), None], [None, sp.eye(Egamma0_normal_essential.shape[0], format = 'csr')]], format = 'csr');
+	# 	return Egamma0_normal, Egamma0_normal_essential, B;
+
+	# def Ethetagamma(self,Egamma0_normal, Egamma0_normal_essential, BC_L = 'natural', BC_R = 'natural', BC_T = 'natural', BC_B = 'natural'):
+	# 	j = np.vstack(((np.arange(self.p_t)[:, None]*self.mesh.nNodes_per_elem + np.arange(self.mesh.p_xy, self.mesh.N*(self.mesh.M - 1)*(self.mesh.p_xy + 1) - 1, self.mesh.p_xy + 1)).ravel(), 
+	# 				  		(np.arange(self.p_t)[:, None]*self.mesh.nNodes_per_elem + np.arange(self.mesh.p_xy + 1, self.mesh.N*(self.mesh.M - 1)*(self.mesh.p_xy + 1) - 1, self.mesh.p_xy + 1)).ravel())).T.flatten();
+	# 	j = np.concatenate((j, j + (self.p_xy + 1)*(self.p_t)*((self.N - 1)*self.M)));
+	# 	if j.shape[0] > 0:
+	# 		i = np.repeat(np.arange(j.shape[0]//4), 4);
+	# 		v = np.vstack((-np.ones(i.shape[0]//4), np.ones(i.shape[0]//4), -np.ones(i.shape[0]//4), np.ones(i.shape[0]//4))).T.flatten();
+	# 		corner_constraint = sp.csr_matrix((v, (i, j)), shape = (i.max() + 1, Egamma0_normal.shape[0]));
+	# 	else:
+	# 		corner_constraint = sp.csr_matrix((0, Egamma0_normal.shape[0]));
+
+	# 	# j = np.zeros(0, dtype = int);
+		
+	# 	# if BC_B == 'essential':
+	# 	# 	j = np.concatenate((j, np.vstack((np.arange(self.mesh.p_xy, self.mesh.N*(self.mesh.p_xy + 1) - 1, self.mesh.p_xy + 1), 
+	# 	# 			  		np.arange(self.mesh.p_xy + 1, self.mesh.N*(self.mesh.p_xy + 1) - 1, self.mesh.p_xy + 1))).T.flatten()));
+	# 	# if BC_T == 'essential':
+	# 	# 	j = np.concatenate((j, (BC_B == 'essential')*self.mesh.N*(self.mesh.p_xy + 1) + np.vstack((np.arange(self.mesh.p_xy, self.mesh.N*(self.mesh.p_xy + 1)*self.mesh.p_t - 1, self.mesh.p_xy + 1), 
+	# 	# 			  		np.arange(self.mesh.p_xy + 1, self.mesh.N*(self.mesh.p_xy + 1)*self.mesh.p_t, self.mesh.p_xy + 1))).T.flatten()));
+	# 	# if BC_L == 'essential':
+	# 	# 	j = np.concatenate((j, ((BC_B == 'essential') + (BC_T == 'essential'))*self.mesh.N*(self.mesh.p_xy + 1) + np.vstack((np.arange(self.mesh.p_xy, self.mesh.M*(self.mesh.p_xy + 1)*self.mesh.p_t - 1, self.mesh.p_xy + 1), 
+	# 	# 			  		np.arange(self.mesh.p_xy + 1, self.mesh.M*(self.mesh.p_xy + 1)*self.mesh.p_t, self.mesh.p_xy + 1))).T.flatten()));
+	# 	# if BC_R == 'essential':
+	# 	# 	j = np.concatenate((j, ((BC_B == 'essential') + (BC_T == 'essential') + (BC_L == 'essential'))*self.mesh.N*(self.mesh.p_xy + 1) + np.vstack((np.arange(self.mesh.p_xy, self.mesh.M*(self.mesh.p_xy + 1)*self.mesh.p_t - 1, self.mesh.p_xy + 1), 
+	# 	# 			  		np.arange(self.mesh.p_xy + 1, self.mesh.M*(self.mesh.p_xy + 1)*self.mesh.p_t, self.mesh.p_xy + 1))).T.flatten()));
+	# 	# if j.shape[0] > 0:
+	# 	# 	i = np.repeat(np.arange(j.shape[0]//2), 2);
+	# 	# 	v = np.vstack((-np.ones(i.shape[0]//2), np.ones(i.shape[0]//2))).T.flatten();
+	# 	# 	corner_constraint_BC = sp.csr_matrix((v, (i, j)), shape = (i.max() + 1, Egamma0_normal_essential.shape[0]));
+	# 	# else:
+	# 	# 	corner_constraint_BC = sp.csr_matrix((0, Egamma0_normal_essential.shape[0]));
+
+	# 	return corner_constraint #, corner_constraint_BC;
+
 	def l2innerProduct(self, f, g, wx, wy, wt, metric, local = True):
 		if local:
 			I = np.einsum('ixyt, jxyt, xyt, x, y, t -> ij', f, g, metric, wx, wy, wt);
