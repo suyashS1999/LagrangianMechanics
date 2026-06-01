@@ -154,11 +154,11 @@ class cooksMembrane():
 		return np.ones_like(yR[..., :-1])*mag*length[..., :-1]*dt;
 
 class movingMesh():
-	def __init__(self):
+	def __init__(self, dt = 0.001):
 		self.name = 'movingMesh';
 		self.X0 = [0., 1.];
 		self.X1 = [0., 1.];
-		self.T = 0.01;
+		self.T = dt;
 		self.mapping_parms = (0.2,);
 		self.gravity_x = 0.;
 		self.gravity_y = 0.;
