@@ -159,7 +159,7 @@ class movingMesh():
 		self.X0 = [0., 1.];
 		self.X1 = [0., 1.];
 		self.T = dt;
-		self.mapping_parms = (0.2,);
+		self.mapping_parms = (0.,);
 		self.gravity_x = 0.;
 		self.gravity_y = 0.;
 		self.Lambda = 1.0;

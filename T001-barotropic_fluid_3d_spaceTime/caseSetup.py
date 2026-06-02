@@ -60,7 +60,7 @@ class setUpTemplate():
 		raise NotImplementedError;
 
 class osciallting_square_bubble():
-	def __init__(self, P_ratio):
+	def __init__(self):
 		self.name = 'oscillating_bubble';
 		self.X0 = [0., 1.];
 		self.X1 = [0., 1.];
@@ -69,7 +69,7 @@ class osciallting_square_bubble():
 		self.gravity_x = 0.;
 		self.gravity_y = 0.;
 		self.P_ref = 1.0;
-		self.P_ambient = self.P_ref*P_ratio;
+		self.P_ambient = 0.0;
 		self.gamma = 1.4;
 		self.BC_L_x = 'natural';
 		self.BC_R_x = 'natural';
@@ -101,7 +101,7 @@ class osciallting_square_bubble():
 		return dx_xi, dx_eta, dy_xi, dy_eta, dt_tau;
 
 	def rho0Func(self, x, y):
-		return 1.25*np.ones_like(x);
+		return 0.9*np.ones_like(x);
 
 	def pi_x0Func(self, x, y):
 		return np.zeros_like(x);
@@ -321,17 +321,16 @@ class triplePoint():
 		self.mapping_parms = (0.,);
 		self.gravity_x = 0.;
 		self.gravity_y = 0.;
-		self.P_ref = 1.0;
-		self.P_ambient = 0;
 		self.gamma0 = 1.5;
 		self.gamma1 = 1.5;
 		self.gamma2 = 1.4;
 		self.rho0_0 = 1.0;
 		self.rho0_1 = 0.125;
 		self.rho0_2 = 1.0;
-		self.P_ref0 = 1.0/(self.rho0_0)**self.gamma0;
-		self.P_ref1 = 0.1/(self.rho0_1)**self.gamma1;
-		self.P_ref2 = 0.1/(self.rho0_2)**self.gamma2;
+		self.P_ref = 2.0;
+		self.P_ambient0 = 1.0;
+		self.P_ambient1 = 0.1 - self.P_ref*(self.rho0_1**self.gamma1 - 1);
+		self.P_ambient2 = 0.1;
 
 		self.BC_L_x = 'essential';
 		self.BC_R_x = 'essential';

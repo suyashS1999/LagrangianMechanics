@@ -182,6 +182,8 @@ class hyperelasticSolid3DSpaceTimeSolver():
 		dphi_x, dphi_y = np.zeros(((msh.p_t + 1)*msh.nEdges_per_elem, msh.N*msh.M, self.Ndt + 1)), np.zeros(((msh.p_t + 1)*msh.nEdges_per_elem, msh.N*msh.M, self.Ndt + 1));
 		phi_x[:, :, 0] = phi_x0;
 		phi_y[:, :, 0] = phi_y0;
+		dphi_x[:, :, 0] = E10xy@phi_x[:, :, 0];
+		dphi_y[:, :, 0] = E10xy@phi_y[:, :, 0];
 		pi_x, pi_y = np.zeros(((msh.p_t + 1)*msh.nNodes_per_elem, msh.N*msh.M, self.Ndt + 1)), np.zeros(((msh.p_t + 1)*msh.nNodes_per_elem, msh.N*msh.M, self.Ndt + 1));
 		# pi_x[:msh.nNodes_per_elem, :, 0] = pi_x0;
 		# pi_y[:msh.nNodes_per_elem, :, 0] = pi_y0;
@@ -282,24 +284,28 @@ class hyperelasticSolid3DSpaceTimeSolver():
 		print('\n');
 
 		def Phi(xi, eta, _, __, ___, ____, tau, t_idx, i, j):
-			basis = sem.basisEval(0, xi, eta, tau);
-			x = basis@phi_x[:, i + j*msh.N, t_idx];
-			y = basis@phi_y[:, i + j*msh.N, t_idx];
+			xi_ = xi[0, :];
+			eta_ = eta[:, 0];
+			basis = sem.basisEval(0, xi_, eta_, tau);
+			x = sem.reconstruct(phi_x[:, i + j*msh.N, t_idx, np.newaxis], basis[np.newaxis, :]).reshape(xi.shape).T;
+			y = sem.reconstruct(phi_y[:, i + j*msh.N, t_idx, np.newaxis], basis[np.newaxis, :]).reshape(xi.shape).T;
 			return x, y;
 	
 		def dPhi(xi, eta, _, __, ___, ____, tau, t_idx, i, j):
-			basis_u, basis_v, _ = sem.basisEval(1, xi, eta, tau);
-			XI, ETA, TAU = np.meshgrid(xi, eta, tau, indexing = 'ij');
+			xi_ = xi[0, :];
+			eta_ = eta[:, 0];
+			basis_u, basis_v, _ = sem.basisEval(1, xi_, eta_, tau);
+			XI, ETA, TAU = np.meshgrid(xi_, eta_, tau, indexing = 'ij');
 			J = np.zeros((5, *XI.shape));
 			contraVar_metric = np.zeros((3, *XI.shape));
 			J[:, ...] = msh.get_J(XI, ETA, TAU, i, j);
 			contraVar_metric[...] = msh.get_contraVar_metric(J);
 			psi_u = np.vstack(((J[0, ...]*contraVar_metric[0, ...] + J[1, ...]*contraVar_metric[1, ...])*basis_u, (J[0, ...]*contraVar_metric[1, ...] + J[1, ...]*contraVar_metric[2, ...])*basis_v));
 			psi_v = np.vstack(((J[2, ...]*contraVar_metric[0, ...] + J[3, ...]*contraVar_metric[1, ...])*basis_u, (J[2, ...]*contraVar_metric[1, ...] + J[3, ...]*contraVar_metric[2, ...])*basis_v));
-			dx_xi = psi_u@dphi_x[:, i + j*msh.N, t_idx];
-			dx_eta = psi_v@dphi_x[:, i + j*msh.N, t_idx];
-			dy_xi = psi_u@dphi_y[:, i + j*msh.N, t_idx];
-			dy_eta = psi_v@dphi_y[:, i + j*msh.N, t_idx];
+			dx_xi = J[0, :, :, 0].T*sem.reconstruct(dphi_x[:, i + j*msh.N, t_idx, np.newaxis], psi_u[np.newaxis, :]).reshape(xi.shape).T;
+			dx_eta = J[1, :, :, 0].T*sem.reconstruct(dphi_x[:, i + j*msh.N, t_idx, np.newaxis], psi_v[np.newaxis, :]).reshape(xi.shape).T;
+			dy_xi = J[2, :, :, 0].T*sem.reconstruct(dphi_y[:, i + j*msh.N, t_idx, np.newaxis], psi_u[np.newaxis, :]).reshape(xi.shape).T;
+			dy_eta = J[3, :, :, 0].T*sem.reconstruct(dphi_y[:, i + j*msh.N, t_idx, np.newaxis], psi_v[np.newaxis, :]).reshape(xi.shape).T;
 			return dx_xi, dx_eta, dy_xi, dy_eta;
 	
 		def meshVelocity(xi, eta, tau, t_idx):
