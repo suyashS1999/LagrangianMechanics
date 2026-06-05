@@ -162,8 +162,8 @@ class movingMesh():
 		self.mapping_parms = (0.,);
 		self.gravity_x = 0.;
 		self.gravity_y = 0.;
-		self.Lambda = 1.0;
-		self.mu = 1.0;
+		self.Lambda = 100.0;
+		self.mu = 100.0;
 		self.BC_L_x = 'essential';
 		self.BC_R_x = 'essential';
 		self.BC_B_x = 'natural';
@@ -194,7 +194,7 @@ class movingMesh():
 		return dx_xi, dx_eta, dy_xi, dy_eta, dt_tau;
 
 	def rho0Func(self, x, y):
-		return np.ones_like(x);
+		return 100*np.ones_like(x);
 
 	def pi_x0Func(self, x, y):
 		return np.zeros_like(x);

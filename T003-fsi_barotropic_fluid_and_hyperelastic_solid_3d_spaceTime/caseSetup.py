@@ -107,7 +107,7 @@ class pistonTest():
 		self.gravity_x = 0.;
 		self.gravity_y = 2.;
 		self.gamma = 1.4;
-		self.P_ref = 100.0;
+		self.P_ref = 1000.0;
 		self.P_ambient = self.P_ref;
 		self.Lambda = 2*432.099;
 		self.mu = 2*185.185;

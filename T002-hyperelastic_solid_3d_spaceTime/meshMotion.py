@@ -411,7 +411,7 @@ if __name__ == '__main__':
 	M = 4;
 	Ndt = 5000;
 	# Polynomial degree
-	p_xy = 3;
+	p_xy = 2;
 	p_t = 1;
 	k = 0;
 	case_defObj = caseSetup.movingMesh(dt = 0.002);
