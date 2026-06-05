@@ -310,9 +310,9 @@ class hyperelasticSolid3DSpaceTimeSolver():
 	
 		def meshVelocity(xi, eta, tau, t_idx):
 			_, _, psi_t = sem.k_formBasis(1, xi, eta, tau);
-			u_x = sem.reconstruct(u_x[..., t_idx], psi_t);
-			u_y = sem.reconstruct(u_y[..., t_idx], psi_t);
-			return u_x, u_y;
+			mesh_u_x = sem.reconstruct(u_x[..., t_idx], psi_t);
+			mesh_u_y = sem.reconstruct(u_y[..., t_idx], psi_t);
+			return mesh_u_x, mesh_u_y;
 
 		if plotOn:
 			phi_x_r = sem.reconstruct(phi_x, psi0);
@@ -397,7 +397,7 @@ class hyperelasticSolid3DSpaceTimeSolver():
 			# Create animation
 			print("Creating flowmap animation...")
 			anim = FuncAnimation(fig, update_frame, frames = self.Ndt, interval = self.T/1000, repeat = True);
-			# anim.save('./%s_%ix%ix%i_dt%0.5f_p_xy%i_p_t%i_p_hiDOP%i.mp4'%(self.case_defObj.name, self.N, self.M, self.Ndt, self.T, self.p_xy, self.p_t, self.p_hiDOP), fps = 1/self.T, dpi = 300, writer = 'ffmpeg');
+			anim.save('./%s_%ix%ix%i_dt%0.5f_p_xy%i_p_t%i_p_hiDOP%i.mp4'%(self.case_defObj.name, self.N, self.M, self.Ndt, self.T, self.p_xy, self.p_t, self.p_hiDOP), fps = 1/self.T, dpi = 300, writer = 'ffmpeg');
 
 			plt.show();
 		
@@ -409,12 +409,12 @@ if __name__ == '__main__':
 	# Number of elements
 	N = 4;
 	M = 4;
-	Ndt = 400;
+	Ndt = 5000;
 	# Polynomial degree
-	p_xy = 2;
-	p_t = 2;
-	k = 3;
-	case_defObj = caseSetup.movingMesh();
+	p_xy = 3;
+	p_t = 1;
+	k = 0;
+	case_defObj = caseSetup.movingMesh(dt = 0.002);
 	solver = hyperelasticSolid3DSpaceTimeSolver(N, M, Ndt, p_xy, p_t, k, case_defObj);
 	solver.main();
 	# import cProfile
