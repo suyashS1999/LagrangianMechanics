@@ -466,10 +466,10 @@ class fsi3DSpaceTimeSolver():
 		soln_solid.oneForms_r['sigma22'] = sigma22_r;
 
 		if saveSoln:
-			with open('%s/soln_fluid_%s_%ix%ix%i_dt%0.5f_p_xy%i_p_t%i_p_hiDOP%i_symtest.pkl'%(self.saveDir, self.case_defObj.name, self.N, self.M, self.Ndt, self.T, self.p_xy, self.p_t, self.p_hiDOP), 'wb') as solnFile:
+			with open('%s/soln_fluid_%s_%ix%ix%i_dt%0.5f_p_xy%i_p_t%i_p_hiDOP%i_intTest.pkl'%(self.saveDir, self.case_defObj.name, self.N, self.M, self.Ndt, self.T, self.p_xy, self.p_t, self.p_hiDOP), 'wb') as solnFile:
 				pickle.dump(soln_fluid, solnFile, protocol = pickle.HIGHEST_PROTOCOL);
 				solnFile.close();
-			with open('%s/soln_solid_%s_%ix%ix%i_dt%0.5f_p_xy%i_p_t%i_p_hiDOP%i_symtest.pkl'%(self.saveDir, self.case_defObj.name, self.N, self.M, self.Ndt, self.T, self.p_xy, self.p_t, self.p_hiDOP), 'wb') as solnFile:
+			with open('%s/soln_solid_%s_%ix%ix%i_dt%0.5f_p_xy%i_p_t%i_p_hiDOP%i_intTest.pkl'%(self.saveDir, self.case_defObj.name, self.N, self.M, self.Ndt, self.T, self.p_xy, self.p_t, self.p_hiDOP), 'wb') as solnFile:
 				pickle.dump(soln_solid, solnFile, protocol = pickle.HIGHEST_PROTOCOL);
 				solnFile.close();
 		
@@ -478,37 +478,37 @@ class fsi3DSpaceTimeSolver():
 		return soln_fluid, soln_solid, msh_fluid, msh_solid, sem_fluid, sem_solid;
 
 	def animateFlowmap(self, soln_fluid, soln_solid, msh_fluid: mesh3dspaceTimeTransfinite, msh_solid: mesh3dspaceTimeTransfinite, sem_fluid: SEM3DspaceTime, sem_solid: SEM3DspaceTime):
-		t_nan = np.where(np.isnan(soln_fluid.zeroForms['phi_x']))[-1][0] - 1;
+		# t_nan = np.where(np.isnan(soln_fluid.zeroForms['phi_x']))[-1][0] - 1;
 
-		phi_x_fluid = soln_fluid.zeroForms['phi_x'][..., :t_nan];
-		phi_y_fluid = soln_fluid.zeroForms['phi_y'][..., :t_nan];
-		u_x_fluid = soln_fluid.oneForms['u_x'][..., :t_nan];
-		u_y_fluid = soln_fluid.oneForms['u_y'][..., :t_nan];
-		pressure_r = soln_fluid.zeroForms_r['pressure'][:t_nan, ...];
-		rho_r = soln_fluid.zeroForms_r['rho'][:t_nan, ...];
+		# phi_x_fluid = soln_fluid.zeroForms['phi_x'][..., :t_nan];
+		# phi_y_fluid = soln_fluid.zeroForms['phi_y'][..., :t_nan];
+		# u_x_fluid = soln_fluid.oneForms['u_x'][..., :t_nan];
+		# u_y_fluid = soln_fluid.oneForms['u_y'][..., :t_nan];
+		# pressure_r = soln_fluid.zeroForms_r['pressure'][:t_nan, ...];
+		# rho_r = soln_fluid.zeroForms_r['rho'][:t_nan, ...];
 
-		phi_x_solid = soln_solid.zeroForms['phi_x'][..., :t_nan];
-		phi_y_solid = soln_solid.zeroForms['phi_y'][..., :t_nan];
-		u_x_solid = soln_solid.oneForms['u_x'][..., :t_nan];
-		u_y_solid = soln_solid.oneForms['u_y'][..., :t_nan];
-		sigma11_r = soln_solid.oneForms_r['sigma11'][:t_nan, ...];
-		sigma12_r = soln_solid.oneForms_r['sigma12'][:t_nan, ...];
-		sigma22_r = soln_solid.oneForms_r['sigma22'][:t_nan, ...];
+		# phi_x_solid = soln_solid.zeroForms['phi_x'][..., :t_nan];
+		# phi_y_solid = soln_solid.zeroForms['phi_y'][..., :t_nan];
+		# u_x_solid = soln_solid.oneForms['u_x'][..., :t_nan];
+		# u_y_solid = soln_solid.oneForms['u_y'][..., :t_nan];
+		# sigma11_r = soln_solid.oneForms_r['sigma11'][:t_nan, ...];
+		# sigma12_r = soln_solid.oneForms_r['sigma12'][:t_nan, ...];
+		# sigma22_r = soln_solid.oneForms_r['sigma22'][:t_nan, ...];
 
-		# phi_x_fluid = soln_fluid.zeroForms['phi_x'];
-		# phi_y_fluid = soln_fluid.zeroForms['phi_y'];
-		# u_x_fluid = soln_fluid.oneForms['u_x'];
-		# u_y_fluid = soln_fluid.oneForms['u_y'];
-		# pressure_r = soln_fluid.zeroForms_r['pressure'];
-		# rho_r = soln_fluid.zeroForms_r['rho'];
+		phi_x_fluid = soln_fluid.zeroForms['phi_x'];
+		phi_y_fluid = soln_fluid.zeroForms['phi_y'];
+		u_x_fluid = soln_fluid.oneForms['u_x'];
+		u_y_fluid = soln_fluid.oneForms['u_y'];
+		pressure_r = soln_fluid.zeroForms_r['pressure'];
+		rho_r = soln_fluid.zeroForms_r['rho'];
 
-		# phi_x_solid = soln_solid.zeroForms['phi_x'];
-		# phi_y_solid = soln_solid.zeroForms['phi_y'];
-		# u_x_solid = soln_solid.oneForms['u_x'];
-		# u_y_solid = soln_solid.oneForms['u_y'];
-		# sigma11_r = soln_solid.oneForms_r['sigma11'];
-		# sigma12_r = soln_solid.oneForms_r['sigma12'];
-		# sigma22_r = soln_solid.oneForms_r['sigma22'];
+		phi_x_solid = soln_solid.zeroForms['phi_x'];
+		phi_y_solid = soln_solid.zeroForms['phi_y'];
+		u_x_solid = soln_solid.oneForms['u_x'];
+		u_y_solid = soln_solid.oneForms['u_y'];
+		sigma11_r = soln_solid.oneForms_r['sigma11'];
+		sigma12_r = soln_solid.oneForms_r['sigma12'];
+		sigma22_r = soln_solid.oneForms_r['sigma22'];
 
 		psi0_fluid = sem_fluid.k_formBasis(0, msh_fluid.xi_hiDOP, msh_fluid.eta_hiDOP, msh_fluid.tau_hiDOP);
 		_, _, psi_t_fluid = sem_fluid.k_formBasis(1, msh_fluid.xi_hiDOP, msh_fluid.eta_hiDOP, msh_fluid.tau_hiDOP);
@@ -602,8 +602,8 @@ class fsi3DSpaceTimeSolver():
 
 		# Create animation
 		print("Creating flowmap animation...")
-		anim = FuncAnimation(fig, update_frame, frames = t_nan, interval = self.T/1000, repeat = True);
-		# anim.save('%s/%s_%ix%ix%i_dt%0.5f_p_xy%i_p_t%i_p_hiDOP%i.mp4'%(self.figAnimSaveDir, self.case_defObj.name, self.N, self.M, self.Ndt, self.T, self.p_xy, self.p_t, self.p_hiDOP), fps = 30, dpi = 300, writer = 'ffmpeg');
+		anim = FuncAnimation(fig, update_frame, frames = Ndt, interval = self.T/1000, repeat = True);
+		anim.save('%s/%s_%ix%ix%i_dt%0.5f_p_xy%i_p_t%i_p_hiDOP%i_intTest.mp4'%(self.figAnimSaveDir, self.case_defObj.name, self.N, self.M, self.Ndt, self.T, self.p_xy, self.p_t, self.p_hiDOP), fps = 30, dpi = 300, writer = 'ffmpeg');
 
 		# fig2 = plt.figure();
 		# ax2 = fig2.add_subplot(111);
@@ -622,7 +622,7 @@ if __name__ == '__main__':
 	# Number of elements
 	N = 8;
 	M = 4;
-	Ndt = 20000;
+	Ndt = 5000;
 	# Polynomial degree
 	p_xy = 2;
 	p_t = 1;
@@ -630,8 +630,8 @@ if __name__ == '__main__':
 	case_defObj = caseSetup.pistonTest();
 	solver = fsi3DSpaceTimeSolver(N, M, Ndt, p_xy, p_t, k, case_defObj, flow_module, solid_module);
 	# solver.main(saveSoln = 1);
-	soln_fluid = pickle.load(open('%s/soln_fluid_%s_%ix%ix%i_dt%0.5f_p_xy%i_p_t%i_p_hiDOP%i_symtest.pkl'%(solver.saveDir, solver.case_defObj.name, solver.N, solver.M, solver.Ndt, solver.T, solver.p_xy, solver.p_t, solver.p_hiDOP), 'rb'));
-	soln_solid = pickle.load(open('%s/soln_solid_%s_%ix%ix%i_dt%0.5f_p_xy%i_p_t%i_p_hiDOP%i_symtest.pkl'%(solver.saveDir, solver.case_defObj.name, solver.N, solver.M, solver.Ndt, solver.T, solver.p_xy, solver.p_t, solver.p_hiDOP), 'rb'));
+	soln_fluid = pickle.load(open('%s/soln_fluid_%s_%ix%ix%i_dt%0.5f_p_xy%i_p_t%i_p_hiDOP%i_intTest.pkl'%(solver.saveDir, solver.case_defObj.name, solver.N, solver.M, solver.Ndt, solver.T, solver.p_xy, solver.p_t, solver.p_hiDOP), 'rb'));
+	soln_solid = pickle.load(open('%s/soln_solid_%s_%ix%ix%i_dt%0.5f_p_xy%i_p_t%i_p_hiDOP%i_intTest.pkl'%(solver.saveDir, solver.case_defObj.name, solver.N, solver.M, solver.Ndt, solver.T, solver.p_xy, solver.p_t, solver.p_hiDOP), 'rb'));
 	msh_fluid = soln_fluid.mesh;
 	msh_solid = soln_solid.mesh;
 	sem_fluid = soln_fluid.sem;

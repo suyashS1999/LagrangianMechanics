@@ -26,6 +26,14 @@ class gaussLobatto():
 		w = np.linalg.solve(A, B);
 		return w;
 
+	def gaussNodes(self, n):
+		xi, _ = np.polynomial.legendre.leggauss(n);
+		return xi;
+
+	def gaussWeights(self, xi):
+		_, w = np.polynomial.legendre.leggauss(xi.shape[0])
+		return w;
+
 class mimeticBasis():
 	def __init__(self) -> None:
 		pass
