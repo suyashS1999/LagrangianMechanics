@@ -169,8 +169,8 @@ class barotropicFuild3DSpaceTimeSolver():
 		phi_x[:, :, 0] = phi_x0;
 		phi_y[:, :, 0] = phi_y0;
 		pi_x, pi_y = np.zeros(((msh.p_t + 1)*msh.nNodes_per_elem, msh.N*msh.M, Ndt + 1)), np.zeros(((msh.p_t + 1)*msh.nNodes_per_elem, msh.N*msh.M, Ndt + 1));
-		# pi_x[:msh.nNodes_per_elem, :, 0] = pi_x0;
-		# pi_y[:msh.nNodes_per_elem, :, 0] = pi_y0;
+		# pi_x[:msh.nNodes_per_elem, :, 0] = pi_x0[:msh.nNodes_per_elem, :];
+		# pi_y[:msh.nNodes_per_elem, :, 0] = pi_y0[:msh.nNodes_per_elem, :];
 		u_x, u_y = np.zeros(((msh.p_t)*msh.nNodes_per_elem, msh.N*msh.M, Ndt + 1)), np.zeros(((msh.p_t)*msh.nNodes_per_elem, msh.N*msh.M, Ndt + 1));
 		pressure_r = np.zeros((Ndt + 1, *det_J0.shape));
 		pressure_r[0, ...] = P_ref*(1/det_J0)**gamma;
@@ -244,6 +244,10 @@ class barotropicFuild3DSpaceTimeSolver():
 				resd = np.linalg.norm(det_J_new - det_J0);
 				det_J0 = det_J_new.copy();
 				print(f't = {(t_idx + 1)*self.T:0.4f},		Iteration: {iteration},		residual: {resd:0.4e}', end = '\r');
+			
+			if np.isnan(resd):
+				print("\nNaN detected in residual. Stopping simulation.")
+				break;
 
 			pi_x[:msh.nNodes_per_elem, :, t_idx + 1] = solution[self.idx_pi_x, :].copy();
 			pi_y[:msh.nNodes_per_elem, :, t_idx + 1] = solution[self.idx_pi_y, :].copy();
@@ -331,7 +335,7 @@ class barotropicFuild3DSpaceTimeSolver():
 		# Time text
 		time_text_obj = fig.text(0.25, 0.02, '', ha = 'center', fontsize = 10);
 		pressure_levels = np.linspace(pressure_r.min(), pressure_r.max(), 20);
-		rho_levels = np.linspace(rho_r.min()*1.1, rho_r.max()*0.9, 5);
+		rho_levels = np.linspace(1.0, 2.0, 5);
 
 		def update_frame(frame):
 			"""Update animation frame."""
@@ -351,8 +355,8 @@ class barotropicFuild3DSpaceTimeSolver():
 			ax.clear();
 
 			# Plot 1: Current flowmap positions
-			ax.contourf(msh.gridit(x_curr), msh.gridit(y_curr), msh.gridit(pressure_r_curr), cmap = 'inferno', levels = pressure_levels, alpha = 0.8, extend = 'both');
-			# ax.contourf(msh.gridit(x_curr), msh.gridit(y_curr), msh.gridit(rho_r_curr), cmap = 'inferno', levels = rho_levels, extend = 'both');
+			# ax.contourf(msh.gridit(x_curr), msh.gridit(y_curr), msh.gridit(pressure_r_curr), cmap = 'inferno', levels = pressure_levels, alpha = 0.8, extend = 'both');
+			ax.contourf(msh.gridit(x_curr), msh.gridit(y_curr), msh.gridit(rho_r_curr), cmap = 'inferno', levels = rho_levels, extend = 'both');
 			ax.scatter(x_curr, y_curr, s = 15, c = u_mag, cmap = 'viridis', edgecolor = 'k', alpha = 1.0);
 			ax.quiver(x_curr.flatten(), y_curr.flatten(), u_x_curr.flatten(), u_y_curr.flatten(), angles = 'xy', scale_units = 'xy', color = 'red', scale = 10);
 			ax.set_xlim(x_min - 0.05, x_max + 0.05);
@@ -629,16 +633,16 @@ class barotropicFuild3DSpaceTimeSolver():
 
 if __name__ == '__main__':
 	# Number of elements
-	N = 7;
-	M = 4;
-	Ndt = 4000;
+	N = 8;
+	M = 8;
+	Ndt = 100;
 	# Polynomial degree
 	p_xy = 3;
 	p_t = 1;
 	k = 4;
-	case_defObj = caseSetup.triplePoint();
+	case_defObj = caseSetup.Reyleigh_Taylor_instab();
 	solver = barotropicFuild3DSpaceTimeSolver(N, M, Ndt, p_xy, p_t, k, case_defObj);
-	solver.main_triplePoint();
+	solver.main();
 	# import cProfile
 	# cProfile.run('solver.main()', sort = 'cumulative', filename = './T001-barotropic_fluid_3d_spaceTime/barotropic_flow_profile.prof');
 	

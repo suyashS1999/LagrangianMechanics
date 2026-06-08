@@ -603,7 +603,7 @@ class fsi3DSpaceTimeSolver():
 		# Create animation
 		print("Creating flowmap animation...")
 		anim = FuncAnimation(fig, update_frame, frames = t_nan, interval = self.T/1000, repeat = True);
-		anim.save('%s/%s_%ix%ix%i_dt%0.5f_p_xy%i_p_t%i_p_hiDOP%i.mp4'%(self.figAnimSaveDir, self.case_defObj.name, self.N, self.M, self.Ndt, self.T, self.p_xy, self.p_t, self.p_hiDOP), fps = 30, dpi = 300, writer = 'ffmpeg');
+		# anim.save('%s/%s_%ix%ix%i_dt%0.5f_p_xy%i_p_t%i_p_hiDOP%i.mp4'%(self.figAnimSaveDir, self.case_defObj.name, self.N, self.M, self.Ndt, self.T, self.p_xy, self.p_t, self.p_hiDOP), fps = 30, dpi = 300, writer = 'ffmpeg');
 
 		# fig2 = plt.figure();
 		# ax2 = fig2.add_subplot(111);
@@ -629,11 +629,11 @@ if __name__ == '__main__':
 	k = 4;
 	case_defObj = caseSetup.pistonTest();
 	solver = fsi3DSpaceTimeSolver(N, M, Ndt, p_xy, p_t, k, case_defObj, flow_module, solid_module);
-	solver.main(saveSoln = 1);
-	# soln_fluid = pickle.load(open('%s/soln_fluid_%s_%ix%ix%i_dt%0.5f_p_xy%i_p_t%i_p_hiDOP%i_symtest.pkl'%(solver.saveDir, solver.case_defObj.name, solver.N, solver.M, solver.Ndt, solver.T, solver.p_xy, solver.p_t, solver.p_hiDOP), 'rb'));
-	# soln_solid = pickle.load(open('%s/soln_solid_%s_%ix%ix%i_dt%0.5f_p_xy%i_p_t%i_p_hiDOP%i_symtest.pkl'%(solver.saveDir, solver.case_defObj.name, solver.N, solver.M, solver.Ndt, solver.T, solver.p_xy, solver.p_t, solver.p_hiDOP), 'rb'));
-	# msh_fluid = soln_fluid.mesh;
-	# msh_solid = soln_solid.mesh;
-	# sem_fluid = soln_fluid.sem;
-	# sem_solid = soln_solid.sem;
-	# solver.animateFlowmap(soln_fluid, soln_solid, msh_fluid, msh_solid, sem_fluid, sem_solid);
+	# solver.main(saveSoln = 1);
+	soln_fluid = pickle.load(open('%s/soln_fluid_%s_%ix%ix%i_dt%0.5f_p_xy%i_p_t%i_p_hiDOP%i_symtest.pkl'%(solver.saveDir, solver.case_defObj.name, solver.N, solver.M, solver.Ndt, solver.T, solver.p_xy, solver.p_t, solver.p_hiDOP), 'rb'));
+	soln_solid = pickle.load(open('%s/soln_solid_%s_%ix%ix%i_dt%0.5f_p_xy%i_p_t%i_p_hiDOP%i_symtest.pkl'%(solver.saveDir, solver.case_defObj.name, solver.N, solver.M, solver.Ndt, solver.T, solver.p_xy, solver.p_t, solver.p_hiDOP), 'rb'));
+	msh_fluid = soln_fluid.mesh;
+	msh_solid = soln_solid.mesh;
+	sem_fluid = soln_fluid.sem;
+	sem_solid = soln_solid.sem;
+	solver.animateFlowmap(soln_fluid, soln_solid, msh_fluid, msh_solid, sem_fluid, sem_solid);

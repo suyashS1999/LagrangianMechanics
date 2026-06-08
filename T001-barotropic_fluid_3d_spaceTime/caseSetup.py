@@ -119,19 +119,20 @@ class osciallting_square_bubble():
 class Reyleigh_Taylor_instab():
 	def __init__(self):
 		self.name = 'RT_instability';
-		self.X0 = [0., 1.];
-		self.X1 = [0., 2.];
-		self.T = 0.001;
+		self.X0 = [0., 10.];
+		self.X1 = [0., 10.];
+		self.T = 1e-4;
 		self.mapping_parms = (0.,);
 		self.gravity_x = 0.;
-		self.gravity_y = 4.;
-		self.P_ref = 10.0;
-		self.P_ambient = self.P_ref;
+		self.gravity_y = 1.;
+		self.P_ref = 1000.0;
+		self.P_ambient = 0.0;
 		self.gamma = 1.4;
-		self.rho_h, self.rho_l = 5.0, 1.0;
-		self.lambda_rho = self.X0[1];
-		self.delta = 0.01*self.lambda_rho;
-		self.a = 0.2*self.lambda_rho;
+		self.rho_h, self.rho_l = 2.0, 1.0;
+		self.lambda_rho = 2.0;
+		self.delta = 0.01;
+		self.A = 0.1;
+		self.c = 5.0;
 		self.BC_L_x = 'essential';
 		self.BC_R_x = 'essential';
 		self.BC_B_x = 'natural';
@@ -162,19 +163,30 @@ class Reyleigh_Taylor_instab():
 		return dx_xi, dx_eta, dy_xi, dy_eta, dt_tau;
 
 	def rho0Func(self, x, y):
-		return ((self.rho_h + self.rho_l)/2. + (self.rho_h - self.rho_l)/2.*np.tanh(1/self.delta*(y - 2*self.X1[1]/3 - self.a*np.cos(2*np.pi/self.lambda_rho*x))));
+		return ((self.rho_h + self.rho_l)/2. + (self.rho_h - self.rho_l)/2.*np.tanh(1/self.delta*(y - (self.c - self.A*np.sin(2*np.pi*x/self.lambda_rho + np.pi/2)))));
 
 	def pi_x0Func(self, x, y):
 		return np.zeros_like(x);
 
-	def pi_y0Func(self, x, y):
-		return np.zeros_like(x);
+	def u_x_L_Func(self, y, t):
+		pos = np.zeros_like(t);
+		u = pos[..., 1:] - pos[..., :-1];
+		return u;
 
-	def pi_xSourceFunc(self, x, y, t):
-		return np.zeros_like(x);
+	def u_x_R_Func(self, y, t):
+		pos = np.zeros_like(t);
+		u = pos[..., 1:] - pos[..., :-1];
+		return u;
 
-	def pi_ySourceFunc(self, x, y, t):
-		return np.zeros_like(x);
+	def u_y_B_Func(self, x, t):
+		pos = np.zeros_like(t);
+		u = pos[..., 1:] - pos[..., :-1];
+		return u;
+
+	def u_y_T_Func(self, x, t):
+		pos = np.zeros_like(t);
+		u = pos[..., 1:] - pos[..., :-1];
+		return u;
 
 
 class waveTank():
