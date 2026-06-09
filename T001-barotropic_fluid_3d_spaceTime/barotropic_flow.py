@@ -162,8 +162,8 @@ class barotropicFuild3DSpaceTimeSolver():
 
 		# Initialise gobal solution vector
 		P_ref = self.case_defObj.P_ref;
-		P_ambient = self.case_defObj.P_ambient;
 		gamma = self.case_defObj.gamma;
+		P_ambient = self.case_defObj.P_ambient - P_ref*rho0**gamma;
 
 		phi_x, phi_y = np.zeros(((msh.p_t + 1)*msh.nNodes_per_elem, msh.N*msh.M, Ndt + 1)), np.zeros(((msh.p_t + 1)*msh.nNodes_per_elem, msh.N*msh.M, Ndt + 1));
 		phi_x[:, :, 0] = phi_x0;
@@ -214,7 +214,7 @@ class barotropicFuild3DSpaceTimeSolver():
 			Bc_y = B_y@c_y;
 			while iteration < self.max_iter and resd > self.tol:
 				iteration += 1;
-				P_W = P_ref*((rho0/det_J0)**gamma - 1.0) + P_ambient;
+				P_W = P_ref*((rho0/det_J0)**gamma) + P_ambient;
 
 				H_xy = self.pressureHodge(psi_u, psi_v, P_W*msh.detJ_hiDOP*msh.J_hiDOP[:, -1, ...], msh.wx_hiDOP, msh.wy_hiDOP, msh.wt_hiDOP, opt_path = pressure_hodge_optimal_path);
 				H_yx = self.pressureHodge(psi_v, psi_u, P_W*msh.detJ_hiDOP*msh.J_hiDOP[:, -1, ...], msh.wx_hiDOP, msh.wy_hiDOP, msh.wt_hiDOP, opt_path = pressure_hodge_optimal_path);
@@ -255,7 +255,7 @@ class barotropicFuild3DSpaceTimeSolver():
 			phi_y[:, :, t_idx + 1] = solution[self.idx_phi_y, :].copy();
 			u_x[:, :, t_idx + 1] = E10_t@phi_x[:, :, t_idx + 1];
 			u_y[:, :, t_idx + 1] = E10_t@phi_y[:, :, t_idx + 1];
-			pressure_r[t_idx + 1, ...] = P_ref*((rho0/det_J_new)**gamma - 1.0) + P_ambient;
+			pressure_r[t_idx + 1, ...] = P_ref*((rho0/det_J_new)**gamma) + P_ambient;
 			rho_r[t_idx + 1, ...] = rho0/det_J_new;
 
 		print('\n');
@@ -633,9 +633,9 @@ class barotropicFuild3DSpaceTimeSolver():
 
 if __name__ == '__main__':
 	# Number of elements
-	N = 8;
-	M = 8;
-	Ndt = 100;
+	N = 5;
+	M = 10;
+	Ndt = 3000;
 	# Polynomial degree
 	p_xy = 3;
 	p_t = 1;

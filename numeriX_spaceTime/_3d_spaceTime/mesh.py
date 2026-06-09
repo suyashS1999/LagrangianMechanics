@@ -77,20 +77,20 @@ class mesh3dspaceTimeTransfinite():
 		self.teta = np.concatenate(([-1.0], np.cumsum(self.wy) - 1));
 		self.ttau = np.concatenate(([-1.0], np.cumsum(self.wt) - 1));
 
-		self.xi_hiDOP = gll.gaussNodes((self.p_hiDOP + 1));
-		self.eta_hiDOP = gll.gaussNodes((self.p_hiDOP + 1));
-		self.tau_hiDOP = gll.gaussNodes((self.p_hiDOP + 1));
-		self.tau_plot = np.linspace(-1.0, 1.0, self.p_hiDOP + 1);
-		self.wx_hiDOP = gll.gaussWeights(self.xi_hiDOP);
-		self.wy_hiDOP = gll.gaussWeights(self.eta_hiDOP);
-		self.wt_hiDOP = gll.gaussWeights(self.tau_hiDOP);
-		# self.xi_hiDOP = gll.gllNodes((self.p_hiDOP + 1));
-		# self.eta_hiDOP = gll.gllNodes((self.p_hiDOP + 1));
-		# self.tau_hiDOP = gll.gllNodes((self.p_hiDOP + 1));
+		# self.xi_hiDOP = gll.gaussNodes((self.p_hiDOP + 1));
+		# self.eta_hiDOP = gll.gaussNodes((self.p_hiDOP + 1));
+		# self.tau_hiDOP = gll.gaussNodes((self.p_hiDOP + 1));
 		# self.tau_plot = np.linspace(-1.0, 1.0, self.p_hiDOP + 1);
-		# self.wx_hiDOP = gll.gllWeights(self.xi_hiDOP);
-		# self.wy_hiDOP = gll.gllWeights(self.eta_hiDOP);
-		# self.wt_hiDOP = gll.gllWeights(self.tau_hiDOP);
+		# self.wx_hiDOP = gll.gaussWeights(self.xi_hiDOP);
+		# self.wy_hiDOP = gll.gaussWeights(self.eta_hiDOP);
+		# self.wt_hiDOP = gll.gaussWeights(self.tau_hiDOP);
+		self.xi_hiDOP = gll.gllNodes((self.p_hiDOP + 1));
+		self.eta_hiDOP = gll.gllNodes((self.p_hiDOP + 1));
+		self.tau_hiDOP = gll.gllNodes((self.p_hiDOP + 1));
+		self.tau_plot = np.linspace(-1.0, 1.0, self.p_hiDOP + 1);
+		self.wx_hiDOP = gll.gllWeights(self.xi_hiDOP);
+		self.wy_hiDOP = gll.gllWeights(self.eta_hiDOP);
+		self.wt_hiDOP = gll.gllWeights(self.tau_hiDOP);
 
 		self.XI, self.ETA, self.TAU = np.meshgrid(self.xi, self.eta, self.tau, indexing = 'ij');
 
