@@ -119,7 +119,7 @@ class osciallting_square_bubble():
 class Reyleigh_Taylor_instab():
 	def __init__(self):
 		self.name = 'RT_instability';
-		self.X0 = [0., 1.];
+		self.X0 = [0., 0.5];
 		self.X1 = [0., 2.];
 		self.T = 5e-4;
 		self.mapping_parms = (0.,);
@@ -129,7 +129,7 @@ class Reyleigh_Taylor_instab():
 		self.P_ambient = 0.0;
 		self.gamma = 1.4;
 		self.rho_h, self.rho_l = 5.0, 1.0;
-		self.lambda_rho = 1.0;
+		self.lambda_rho = 0.5;
 		self.delta = 0.01;
 		self.A = 0.1;
 		self.c = 1.0;
@@ -187,6 +187,11 @@ class Reyleigh_Taylor_instab():
 		pos = np.zeros_like(t);
 		u = pos[..., 1:] - pos[..., :-1];
 		return u;
+
+	def traction_y_T_Func(self, xT, t, length):
+		mag = self.P_ambient + 0*self.P_ref*self.rho_h**self.gamma;
+		dt = t[..., 1:] - t[..., :-1];
+		return np.ones_like(xT[..., :-1])*mag*length[..., :-1]*dt;
 
 
 class waveTank():
