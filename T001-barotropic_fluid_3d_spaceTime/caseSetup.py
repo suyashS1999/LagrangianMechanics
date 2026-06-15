@@ -121,7 +121,7 @@ class Reyleigh_Taylor_instab():
 		self.name = 'RT_instability';
 		self.X0 = [0., 0.5];
 		self.X1 = [0., 2.];
-		self.T = 5e-4;
+		self.T = 5e-5;
 		self.mapping_parms = (0.,);
 		self.gravity_x = 0.;
 		self.gravity_y = 1.;

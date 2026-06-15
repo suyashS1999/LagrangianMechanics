@@ -1,12 +1,14 @@
 import numpy as np
 from numeriX_spaceTime._3d_spaceTime.mesh import mesh3dspaceTimeTransfinite
 from numeriX_spaceTime._3d_spaceTime.mimeticSEM import SEM3DspaceTime
+from numeriX_spaceTime.solution import Solution
 import matplotlib.pyplot as plt
 plt.style.use('./pltStyle.mplstyle')
 import scipy.sparse as sp
 import scipy.sparse.linalg as la
 import caseSetup
 import os
+import pickle
 
 # ==========================================================================
 # ========================= Solver object ==================================
@@ -124,9 +126,10 @@ class barotropicFuild3DSpaceTimeSolver():
 		X = np.column_stack(g_history)
 		return X@alpha
 
-	def main(self):
+	def main(self, saveSoln = False, plotOn = True, savePlots = False):
 		msh = mesh3dspaceTimeTransfinite(self.X0, self.X1, self.T, self.N, self.M, self.p_xy, self.p_t, self.case_defObj.Phi, self.case_defObj.dPhi, self.case_defObj.mapping_parms, self.p_hiDOP);
 		sem = SEM3DspaceTime(msh);
+		soln = Solution(msh, sem, self.case_defObj);
 		msh.transfiniteMesh();
 		msh.plotMesh();
 		# plt.show();
@@ -173,7 +176,7 @@ class barotropicFuild3DSpaceTimeSolver():
 		# pi_y[:msh.nNodes_per_elem, :, 0] = pi_y0[:msh.nNodes_per_elem, :];
 		u_x, u_y = np.zeros(((msh.p_t)*msh.nNodes_per_elem, msh.N*msh.M, Ndt + 1)), np.zeros(((msh.p_t)*msh.nNodes_per_elem, msh.N*msh.M, Ndt + 1));
 		pressure_r = np.zeros((Ndt + 1, *det_J0.shape));
-		pressure_r[0, ...] = P_ref*(1/det_J0)**gamma;
+		pressure_r[0, ...] = P_ref*(rho0/det_J0)**gamma;
 		rho_r = np.zeros((Ndt + 1, *det_J0.shape));
 		rho_r[0, ...] = rho0/det_J0;
 		main_block_size = (self.size_local_sys)*msh.N*msh.M;
@@ -277,15 +280,39 @@ class barotropicFuild3DSpaceTimeSolver():
 			phi_y[:, :, t_idx + 1] = solution[self.idx_phi_y, :].copy();
 			u_x[:, :, t_idx + 1] = E10_t@phi_x[:, :, t_idx + 1];
 			u_y[:, :, t_idx + 1] = E10_t@phi_y[:, :, t_idx + 1];
-			pressure_r[t_idx + 1, ...] = P_ref*((rho0/det_J_new)**gamma) + P_ambient;
+			pressure_r[t_idx + 1, ...] = P_ref*((rho0/det_J_new)**gamma);
 			rho_r[t_idx + 1, ...] = rho0/det_J_new;
 
 		print('\n');
+
+		soln.zeroForms['phi_x'] = phi_x;
+		soln.zeroForms['phi_y'] = phi_y;
+		soln.oneForms['u_x'] = u_x;
+		soln.oneForms['u_y'] = u_y;
+		soln.zeroForms_r['pressure'] = pressure_r;
+		soln.zeroForms_r['rho'] = rho_r;
+
+		if saveSoln:
+			with open('%s/soln_fluid_%s_%ix%ix%i_dt%0.5f_p_xy%i_p_t%i_p_hiDOP%i.pkl'%(self.saveDir, self.case_defObj.name, self.N, self.M, self.Ndt, self.T, self.p_xy, self.p_t, self.p_hiDOP), 'wb') as solnFile:
+				pickle.dump(soln, solnFile, protocol = pickle.HIGHEST_PROTOCOL);
+				solnFile.close();
 		
-		phi_x_r = sem.reconstruct(phi_x, psi0);
-		phi_y_r = sem.reconstruct(phi_y, psi0);
-		u_x_r = sem.reconstruct(u_x, psi_t);
-		u_y_r = sem.reconstruct(u_y, psi_t);
+		if plotOn:
+			self.postPlot(soln, savePlots = savePlots);
+		return soln;
+	
+	def postPlot(self, soln: Solution, savePlots = False, skip_frames = 20):
+		msh = soln.mesh;
+		sem = SEM3DspaceTime(msh);
+		psi0 = sem.k_formBasis(0, msh.xi_hiDOP, msh.eta_hiDOP, msh.tau_hiDOP);
+		_, _, psi_t = sem.k_formBasis(1, msh.xi_hiDOP, msh.eta_hiDOP, msh.tau_hiDOP);
+
+		phi_x_r = sem.reconstruct(soln.zeroForms['phi_x'][..., ::skip_frames], psi0);
+		phi_y_r = sem.reconstruct(soln.zeroForms['phi_y'][..., ::skip_frames], psi0);
+		u_x_r = sem.reconstruct(soln.oneForms['u_x'][..., ::skip_frames], psi_t);
+		u_y_r = sem.reconstruct(soln.oneForms['u_y'][..., ::skip_frames], psi_t);
+		pressure_r = soln.zeroForms_r['pressure'][..., ::skip_frames];
+		rho_r = soln.zeroForms_r['rho'][..., ::skip_frames];
 
 		x_max = np.max(phi_x_r);
 		x_min = np.min(phi_x_r);
@@ -345,7 +372,7 @@ class barotropicFuild3DSpaceTimeSolver():
 		# print("Creating flowmap animation...")
 		# anim = FuncAnimation(fig, update_frame, frames = Ndt, interval = 50, repeat = True);
 
-		fig = plt.figure();
+		fig = plt.figure(figsize = (6, 18));
 		ax = fig.add_subplot(111);
 
 		ax.set_xlim(x_min - 0.05, x_max + 0.05);
@@ -357,7 +384,7 @@ class barotropicFuild3DSpaceTimeSolver():
 		# Time text
 		time_text_obj = fig.text(0.25, 0.02, '', ha = 'center', fontsize = 10);
 		pressure_levels = np.linspace(pressure_r.min(), pressure_r.max(), 20);
-		rho_levels = np.linspace(1.0, 2.0, 5);
+		rho_levels = np.linspace(1.0, 5.0, 8);
 
 		def update_frame(frame):
 			"""Update animation frame."""
@@ -379,7 +406,7 @@ class barotropicFuild3DSpaceTimeSolver():
 			# Plot 1: Current flowmap positions
 			# ax.contourf(msh.gridit(x_curr), msh.gridit(y_curr), msh.gridit(pressure_r_curr), cmap = 'inferno', levels = pressure_levels, alpha = 0.8, extend = 'both');
 			ax.contourf(msh.gridit(x_curr), msh.gridit(y_curr), msh.gridit(rho_r_curr), cmap = 'inferno', levels = rho_levels, extend = 'both');
-			ax.scatter(x_curr, y_curr, s = 15, c = u_mag, cmap = 'viridis', edgecolor = 'k', alpha = 1.0);
+			# ax.scatter(x_curr, y_curr, s = 15, c = u_mag, cmap = 'viridis', edgecolor = 'k', alpha = 1.0);
 			ax.quiver(x_curr.flatten(), y_curr.flatten(), u_x_curr.flatten(), u_y_curr.flatten(), angles = 'xy', scale_units = 'xy', color = 'red', scale = 10);
 			ax.set_xlim(x_min - 0.05, x_max + 0.05);
 			ax.set_ylim(y_min - 0.05, y_max + 0.05);
@@ -395,20 +422,8 @@ class barotropicFuild3DSpaceTimeSolver():
 
 		# Create animation
 		print("Creating flowmap animation...")
-		anim = FuncAnimation(fig, update_frame, frames = Ndt, interval = 50, repeat = True);
-		# anim.save('./%s_%ix%ix%i_dt%0.5f_p_xy%i_p_t%i_p_hiDOP%i.mp4'%(self.case_defObj.name, self.N, self.M, self.Ndt, self.T, self.p_xy, self.p_t, self.p_hiDOP), fps = 20, dpi = 300, writer = 'ffmpeg');
-
-		# fig2 = plt.figure();
-		# ax2 = fig2.add_subplot(111);
-		# ax2.contourf(msh.gridit(phi_x_r[-1, :, :, :, -1]), msh.gridit(phi_y_r[-1, :, :, :, -1]), msh.gridit(pressure_r[-1, :, :, :, -1]), cmap = 'inferno', levels = pressure_levels, alpha = 0.8, extend = 'both');
-		# # ax.contour(msh.gridit(x_curr), msh.gridit(y_curr), msh.gridit(rho_r_curr), cmap = 'inferno', levels = rho_levels, extend = 'both');
-		# ax2.scatter(phi_x_r[-1, :, :, :, -1], phi_y_r[-1, :, :, :, -1], s = 15, edgecolor = 'k', alpha = 1.0);
-		# ax2.quiver(phi_x_r[-1, :, :, :, -1].flatten(), phi_y_r[-1, :, :, :, -1].flatten(), u_x_r[-1, :, :, :, -1].flatten(), u_y_r[-1, :, :, :, -1].flatten(), angles = 'xy', scale_units = 'xy', color = 'red', scale = 10);
-		# ax2.set_xlim(x_min - 0.05, x_max + 0.05);
-		# ax2.set_ylim(y_min - 0.05, y_max + 0.05);
-		# ax2.set_aspect('equal');
-		# ax2.set_xlabel(r'$x$');
-		# ax2.set_ylabel(r'$y$');
+		anim = FuncAnimation(fig, update_frame, frames = phi_x_r.shape[0], interval = 50, repeat = True);
+		anim.save('%s/%s_%ix%ix%i_dt%0.5f_p_xy%i_p_t%i_p_hiDOP%i.mp4'%(self.figAnimSaveDir, self.case_defObj.name, self.N, self.M, self.Ndt, self.T, self.p_xy, self.p_t, self.p_hiDOP), fps = 40, dpi = 300, writer = 'ffmpeg');
 
 		plt.show()
 
@@ -655,16 +670,19 @@ class barotropicFuild3DSpaceTimeSolver():
 
 if __name__ == '__main__':
 	# Number of elements
-	N = 3;
-	M = 8;
-	Ndt = 3000;
+	N = 5;
+	M = 15;
+	Ndt = 40000;
 	# Polynomial degree
-	p_xy = 3;
+	p_xy = 5;
 	p_t = 1;
 	k = 4;
 	case_defObj = caseSetup.Reyleigh_Taylor_instab();
 	solver = barotropicFuild3DSpaceTimeSolver(N, M, Ndt, p_xy, p_t, k, case_defObj);
-	solver.main();
+	# solver.main(saveSoln = True, plotOn = False);
+
+	soln = pickle.load(open('%s/soln_fluid_%s_%ix%ix%i_dt%0.5f_p_xy%i_p_t%i_p_hiDOP%i.pkl'%(solver.saveDir, solver.case_defObj.name, solver.N, solver.M, solver.Ndt, solver.T, solver.p_xy, solver.p_t, solver.p_hiDOP), 'rb'));
+	solver.postPlot(soln, savePlots = False);
 	# import cProfile
 	# cProfile.run('solver.main()', sort = 'cumulative', filename = './T001-barotropic_fluid_3d_spaceTime/barotropic_flow_profile.prof');
 	
