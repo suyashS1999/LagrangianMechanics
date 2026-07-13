@@ -394,14 +394,14 @@ class hyperelasticSolid3DSpaceTimeSolver():
 
 if __name__ == '__main__':
 	# Number of elements
-	N = 2;
+	N = 4;
 	M = 2;
-	Ndt = 400;
+	Ndt = 1000;
 	# Polynomial degree
-	p_xy = 2;
-	p_t = 2;
+	p_xy = 4;
+	p_t = 1;
 	k = 3;
-	case_defObj = caseSetup.movingMesh();
+	case_defObj = caseSetup.clamped_beam();
 	solver = hyperelasticSolid3DSpaceTimeSolver(N, M, Ndt, p_xy, p_t, k, case_defObj);
 	solver.main();
 	# import cProfile

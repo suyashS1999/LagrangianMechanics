@@ -67,8 +67,8 @@ class fsi3DSpaceTimeSolver():
 		sys_solid, rhs_solid = self.solid_solver.assembleGlobalSysF(msh, M1inv_t, E10_t, E10xy, tEgamma0_loc_t, Egamma0_loc_t, Egamma0_x, Egamma0_y, Bc_x, Bc_y, H_xy_11, H_xy_12, H_xy_22, H_yx_11, H_yx_12, H_yx_22, pi_x, pi_y, phi_x, phi_y, source_x, source_y, traction_x, traction_y);
 		return sys_solid, rhs_solid;
 
-	def assembleGlobalSysF_fluid(self, msh: mesh3dspaceTimeTransfinite, M1inv_t, E10_t, E10xy, tEgamma0_loc_t, Egamma0_loc_t, Egamma0_x, Egamma0_y, Bc_x, Bc_y, H_xy, H_yx, pi_x, pi_y, phi_x, phi_y, source_x, source_y):
-		sys_fluid, rhs_fluid = self.fluid_solver.assembleGlobalSysF(msh, M1inv_t, E10_t, E10xy, tEgamma0_loc_t, Egamma0_loc_t, Egamma0_x, Egamma0_y, Bc_x, Bc_y, H_xy, H_yx, pi_x, pi_y, phi_x, phi_y, source_x, source_y);
+	def assembleGlobalSysF_fluid(self, msh: mesh3dspaceTimeTransfinite, M1inv_t, E10_t, E10xy, tEgamma0_loc_t, Egamma0_loc_t, Egamma0_x, Egamma0_y, Bc_x, Bc_y, H_xy, H_yx, pi_x, pi_y, phi_x, phi_y, source_x, source_y, traction_x_fluid, traction_y_fluid):
+		sys_fluid, rhs_fluid = self.fluid_solver.assembleGlobalSysF(msh, M1inv_t, E10_t, E10xy, tEgamma0_loc_t, Egamma0_loc_t, Egamma0_x, Egamma0_y, Bc_x, Bc_y, H_xy, H_yx, pi_x, pi_y, phi_x, phi_y, source_x, source_y, traction_x_fluid, traction_y_fluid);
 		return sys_fluid, rhs_fluid;
 
 	def _anderson_accelerate(self, g_history, f_history):
@@ -201,22 +201,22 @@ class fsi3DSpaceTimeSolver():
 			normal_y_fluid = -F11_fluid[interface_elems_fluid[elem], :, [0], :]/(F12_fluid[interface_elems_fluid[elem], :, [0], :]**2 + F11_fluid[interface_elems_fluid[elem], :, [0], :]**2)**0.5;
 			metric_fluid = ((msh_fluid.J_hiDOP[interface_elems_fluid[elem], 2, :, [0], :]*msh_fluid.J_hiDOP[interface_elems_fluid[elem], 4, :, [0], :])**2 + (msh_fluid.J_hiDOP[interface_elems_fluid[elem], 0, :, [0], :]*msh_fluid.J_hiDOP[interface_elems_fluid[elem], 4, :, [0], :])**2)**0.5;
 			
-			M1t_inv = np.linalg.inv(sem_fluid.l2innerProduct(psi_t_fluid_interface[elem, ...], psi_t_fluid_interface[elem, ...], msh_fluid.wx_hiDOP, one, msh_fluid.wt_hiDOP, metric_fluid));
+			# M1t_inv = np.linalg.inv(sem_fluid.l2innerProduct(psi_t_fluid_interface[elem, ...], psi_t_fluid_interface[elem, ...], msh_fluid.wx_hiDOP, one, msh_fluid.wt_hiDOP, metric_fluid));
 			constraint_x_fluid = sem_fluid.l2innerProduct(psi_t_fluid_interface[elem, ...], psi_t_fluid_interface[elem, ...], msh_fluid.wx_hiDOP, one, msh_fluid.wt_hiDOP, normal_x_fluid*metric_fluid)@E10_t_fluid;
-			Egamma0_fluid[elem*nConstraints_per_elem:(elem + 1)*nConstraints_per_elem, self.idx_phi_x.start + interface_elems_fluid[elem]*self.size_local_sys:self.idx_phi_x.start + interface_elems_fluid[elem]*self.size_local_sys + msh_fluid.nNodes_per_elem*(msh_fluid.p_t + 1)] = M1t_inv@constraint_x_fluid;
+			Egamma0_fluid[elem*nConstraints_per_elem:(elem + 1)*nConstraints_per_elem, self.idx_phi_x.start + interface_elems_fluid[elem]*self.size_local_sys:self.idx_phi_x.start + interface_elems_fluid[elem]*self.size_local_sys + msh_fluid.nNodes_per_elem*(msh_fluid.p_t + 1)] = constraint_x_fluid;
 
 			constraint_y_fluid = sem_fluid.l2innerProduct(psi_t_fluid_interface[elem, ...], psi_t_fluid_interface[elem, ...], msh_fluid.wx_hiDOP, one, msh_fluid.wt_hiDOP, normal_y_fluid*metric_fluid)@E10_t_fluid;
-			Egamma0_fluid[elem*nConstraints_per_elem:(elem + 1)*nConstraints_per_elem, self.idx_phi_y.start + interface_elems_fluid[elem]*self.size_local_sys:self.idx_phi_y.start + interface_elems_fluid[elem]*self.size_local_sys + msh_fluid.nNodes_per_elem*(msh_fluid.p_t + 1)] = M1t_inv@constraint_y_fluid;
+			Egamma0_fluid[elem*nConstraints_per_elem:(elem + 1)*nConstraints_per_elem, self.idx_phi_y.start + interface_elems_fluid[elem]*self.size_local_sys:self.idx_phi_y.start + interface_elems_fluid[elem]*self.size_local_sys + msh_fluid.nNodes_per_elem*(msh_fluid.p_t + 1)] = constraint_y_fluid;
 
 			normal_x_solid = -F12_solid[interface_elems_solid[elem], :, [-1], :]/(F12_solid[interface_elems_solid[elem], :, [-1], :]**2 + F11_solid[interface_elems_solid[elem], :, [-1], :]**2)**0.5;
 			normal_y_solid = F11_solid[interface_elems_solid[elem], :, [-1], :]/(F12_solid[interface_elems_solid[elem], :, [-1], :]**2 + F11_solid[interface_elems_solid[elem], :, [-1], :]**2)**0.5;
 			metric_solid = ((msh_solid.J_hiDOP[interface_elems_solid[elem], 2, :, [0], :]*msh_solid.J_hiDOP[interface_elems_solid[elem], 4, :, [-1], :])**2 + (msh_solid.J_hiDOP[interface_elems_solid[elem], 0, :, [0], :]*msh_solid.J_hiDOP[interface_elems_solid[elem], 4, :, [-1], :])**2)**0.5;
 			
 			constraint_x_solid = sem_solid.l2innerProduct(psi_t_solid_interface[elem, ...], psi_t_solid_interface[elem, ...], msh_solid.wx_hiDOP, one, msh_solid.wt_hiDOP, normal_x_solid*metric_solid)@E10_t_solid;
-			Egamma0_solid[elem*nConstraints_per_elem:(elem + 1)*nConstraints_per_elem, self.idx_phi_x.start + interface_elems_solid[elem]*self.size_local_sys:self.idx_phi_x.start + interface_elems_solid[elem]*self.size_local_sys + msh_solid.nNodes_per_elem*(msh_solid.p_t + 1)] = M1t_inv@constraint_x_solid;
+			Egamma0_solid[elem*nConstraints_per_elem:(elem + 1)*nConstraints_per_elem, self.idx_phi_x.start + interface_elems_solid[elem]*self.size_local_sys:self.idx_phi_x.start + interface_elems_solid[elem]*self.size_local_sys + msh_solid.nNodes_per_elem*(msh_solid.p_t + 1)] = constraint_x_solid;
 			
 			constraint_y_solid = sem_solid.l2innerProduct(psi_t_solid_interface[elem, ...], psi_t_solid_interface[elem, ...], msh_solid.wx_hiDOP, one, msh_solid.wt_hiDOP, normal_y_solid*metric_solid)@E10_t_solid;
-			Egamma0_solid[elem*nConstraints_per_elem:(elem + 1)*nConstraints_per_elem, self.idx_phi_y.start + interface_elems_solid[elem]*self.size_local_sys:self.idx_phi_y.start + interface_elems_solid[elem]*self.size_local_sys + msh_solid.nNodes_per_elem*(msh_solid.p_t + 1)] = M1t_inv@constraint_y_solid;
+			Egamma0_solid[elem*nConstraints_per_elem:(elem + 1)*nConstraints_per_elem, self.idx_phi_y.start + interface_elems_solid[elem]*self.size_local_sys:self.idx_phi_y.start + interface_elems_solid[elem]*self.size_local_sys + msh_solid.nNodes_per_elem*(msh_solid.p_t + 1)] = constraint_y_solid;
 
 		# Egamma0_fluid = np.delete(Egamma0_fluid, (np.arange(msh_solid.p_t)[:, None]*msh_solid.nNodes_per_elem + np.arange(msh_fluid.p_xy + 1, msh_fluid.N*(msh_fluid.p_xy + 1) - 1, msh_fluid.p_xy + 1)).ravel(), axis = 0);
 		# Egamma0_solid = np.delete(Egamma0_solid, (np.arange(msh_solid.p_t)[:, None]*msh_solid.nNodes_per_elem + np.arange(msh_fluid.p_xy + 1, msh_fluid.N*(msh_fluid.p_xy + 1) - 1, msh_fluid.p_xy + 1)).ravel(), axis = 0);
@@ -280,7 +280,8 @@ class fsi3DSpaceTimeSolver():
 		phi_x0_fluid, phi_y0_fluid = np.tile(msh_fluid.x[:, :, :, 0].reshape(msh_fluid.N*msh_fluid.M, -1, order = 'F').T, (msh_fluid.p_t + 1, 1)), np.tile(msh_fluid.y[:, :, :, 0].reshape(msh_fluid.N*msh_fluid.M, -1, order = 'F').T, (msh_fluid.p_t + 1, 1));
 		rho0_fluid = self.case_defObj.rho0_f_Func(sem_fluid.reconstruct(phi_x0_fluid, psi0_fluid), sem_fluid.reconstruct(phi_y0_fluid, psi0_fluid));
 		det_J0_fluid = self.fluid_solver.detJacobianCalc(E10xy, phi_x0_fluid, phi_y0_fluid, sem_fluid, psi_u_fluid, psi_v_fluid);
-		P_W = self.case_defObj.P_ref*((rho0_fluid/det_J0_fluid)**self.case_defObj.gamma - 1.0);
+		P_amb = self.case_defObj.P_ref*((rho0_fluid/det_J0_fluid)**self.case_defObj.gamma);
+		P_W = P_amb*0;
 		
 		_, M1inv_t_fluid = self.assembleMetricOperators(msh_fluid, sem_fluid, rho0_fluid);
 		gravity_source_x_fluid, gravity_source_y_fluid = self.computeSourceTerms(msh_fluid, sem_fluid, rho0_fluid*self.case_defObj.gravity_x, rho0_fluid*self.case_defObj.gravity_y, psi0_fluid);
@@ -352,7 +353,7 @@ class fsi3DSpaceTimeSolver():
 			resd = 1;
 			anderson_g = []
 			anderson_f = []
-			c_x_fluid, c_y_fluid, _, _ = self.buildConstraintsVec('fluid', t_idx*msh_fluid.T, msh_fluid, self.case_defObj.BC_L_x_f, self.case_defObj.BC_R_x_f, self.case_defObj.BC_B_x_f, self.case_defObj.BC_T_x_f, self.case_defObj.BC_L_y_f, self.case_defObj.BC_R_y_f, self.case_defObj.BC_B_y_f, self.case_defObj.BC_T_y_f);
+			c_x_fluid, c_y_fluid, traction_x_fluid, traction_y_fluid = self.buildConstraintsVec('fluid', t_idx*msh_fluid.T, msh_fluid, self.case_defObj.BC_L_x_f, self.case_defObj.BC_R_x_f, self.case_defObj.BC_B_x_f, self.case_defObj.BC_T_x_f, self.case_defObj.BC_L_y_f, self.case_defObj.BC_R_y_f, self.case_defObj.BC_B_y_f, self.case_defObj.BC_T_y_f);
 			c_x_solid, c_y_solid, traction_x_solid, traction_y_solid = self.buildConstraintsVec('solid', t_idx*msh_solid.T, msh_solid, self.case_defObj.BC_L_x_s, self.case_defObj.BC_R_x_s, self.case_defObj.BC_B_x_s, self.case_defObj.BC_T_x_s, self.case_defObj.BC_L_y_s, self.case_defObj.BC_R_y_s, self.case_defObj.BC_B_y_s, self.case_defObj.BC_T_y_s);
 			Bc_x_fluid = B_x_f@c_x_fluid;
 			Bc_y_fluid = B_y_f@c_y_fluid;
@@ -375,7 +376,7 @@ class fsi3DSpaceTimeSolver():
 				H_yx_22_solid = -self.computeHodge(psi_v_solid, psi_u_solid, sigma22*msh_solid.detJ_hiDOP*msh_solid.J_hiDOP[:, -1, ...], msh_solid.wx_hiDOP, msh_solid.wy_hiDOP, msh_solid.wt_hiDOP, opt_path = pressure_hodge_optimal_path);
 
 				sys_solid, f_solid = self.assembleGlobalSysF_solid(msh_solid, M1inv_t_solid, E10_t, E10xy, tEgamma0_loc_t, Egamma0_loc_t, Egamma0_x_s, Egamma0_y_s, Bc_x_solid, Bc_y_solid, H_xy_11_solid, H_xy_12_solid, H_xy_22_solid, H_yx_11_solid, H_yx_12_solid, H_yx_22_solid, pi_x_solid[:, :, t_idx], pi_y_solid[:, :, t_idx], phi_x_solid[msh_solid.p_t*msh_solid.nNodes_per_elem:, :, t_idx], phi_y_solid[msh_solid.p_t*msh_solid.nNodes_per_elem:, :, t_idx], gravity_source_x_solid, gravity_source_y_solid, traction_x_solid, traction_y_solid);
-				sys_fluid, f_fluid = self.assembleGlobalSysF_fluid(msh_fluid, M1inv_t_fluid, E10_t, E10xy, tEgamma0_loc_t, Egamma0_loc_t, Egamma0_x_f, Egamma0_y_f, Bc_x_fluid, Bc_y_fluid, H_xy_fluid, H_yx_fluid, pi_x_fluid[:, :, t_idx], pi_y_fluid[:, :, t_idx], phi_x_fluid[msh_fluid.p_t*msh_fluid.nNodes_per_elem:, :, t_idx], phi_y_fluid[msh_fluid.p_t*msh_fluid.nNodes_per_elem:, :, t_idx], gravity_source_x_fluid, gravity_source_y_fluid);
+				sys_fluid, f_fluid = self.assembleGlobalSysF_fluid(msh_fluid, M1inv_t_fluid, E10_t, E10xy, tEgamma0_loc_t, Egamma0_loc_t, Egamma0_x_f, Egamma0_y_f, Bc_x_fluid, Bc_y_fluid, H_xy_fluid, H_yx_fluid, pi_x_fluid[:, :, t_idx], pi_y_fluid[:, :, t_idx], phi_x_fluid[msh_fluid.p_t*msh_fluid.nNodes_per_elem:, :, t_idx], phi_y_fluid[msh_fluid.p_t*msh_fluid.nNodes_per_elem:, :, t_idx], gravity_source_x_fluid, gravity_source_y_fluid, traction_x_fluid, traction_y_fluid);
 
 				# sys = sp.bmat([[sys_fluid,       None,      Egamma0_fluid.T], \
 				#    			   [   None,       sys_solid,   Egamma0_solid.T], \
@@ -413,7 +414,7 @@ class fsi3DSpaceTimeSolver():
 				phi_y_new_solid = solution_solid[self.idx_phi_y, :]
 
 				det_J_new_fluid = self.fluid_solver.detJacobianCalc(E10xy, phi_x_new_fluid, phi_y_new_fluid, sem_fluid, psi_u_fluid, psi_v_fluid);
-				P_W = self.case_defObj.P_ref*((rho0_fluid/det_J_new_fluid)**self.case_defObj.gamma - 1.0);
+				P_W = self.case_defObj.P_ref*((rho0_fluid/det_J_new_fluid)**self.case_defObj.gamma) - P_amb;
 				F11_new, F12_new, F21_new, F22_new = self.solid_solver.getF(E10xy, phi_x_new_solid, phi_y_new_solid, sem_solid, psi_u_solid, psi_v_solid);
 				det_J_new_solid = self.solid_solver.detJacobian(F11_new, F12_new, F21_new, F22_new);
 				sigma11, sigma12, sigma22 = self.solid_solver.cauchy_stress(F11_new, F12_new, F21_new, F22_new);
@@ -432,8 +433,6 @@ class fsi3DSpaceTimeSolver():
 			phi_y_fluid[:, :, t_idx + 1] = solution_fluid[self.idx_phi_y, :].copy();
 			u_x_fluid[:, :, t_idx + 1] = E10_t@phi_x_fluid[:, :, t_idx + 1];
 			u_y_fluid[:, :, t_idx + 1] = E10_t@phi_y_fluid[:, :, t_idx + 1];
-			pressure_r[t_idx + 1, ...] = (self.case_defObj.P_ref*((rho0_fluid/det_J_new_fluid)**self.case_defObj.gamma - 1.0));
-			rho_r[t_idx + 1, ...] = rho0_fluid/det_J_new_fluid;
 
 			pi_x_solid[:msh_solid.nNodes_per_elem, :, t_idx + 1] = solution_solid[self.idx_pi_x, :].copy();
 			pi_y_solid[:msh_solid.nNodes_per_elem, :, t_idx + 1] = solution_solid[self.idx_pi_y, :].copy();
@@ -441,9 +440,6 @@ class fsi3DSpaceTimeSolver():
 			phi_y_solid[:, :, t_idx + 1] = solution_solid[self.idx_phi_y, :].copy();
 			u_x_solid[:, :, t_idx + 1] = E10_t@phi_x_solid[:, :, t_idx + 1];
 			u_y_solid[:, :, t_idx + 1] = E10_t@phi_y_solid[:, :, t_idx + 1];
-			sigma11_r[t_idx + 1, ...] = sigma11;
-			sigma12_r[t_idx + 1, ...] = sigma12;
-			sigma22_r[t_idx + 1, ...] = sigma22;
 		
 			if np.isnan(resd):
 				break
@@ -454,16 +450,13 @@ class fsi3DSpaceTimeSolver():
 		soln_fluid.zeroForms['phi_y'] = phi_y_fluid;
 		soln_fluid.oneForms['u_x'] = u_x_fluid;
 		soln_fluid.oneForms['u_y'] = u_y_fluid;
-		soln_fluid.zeroForms_r['pressure'] = pressure_r;
-		soln_fluid.zeroForms_r['rho'] = rho_r;
+		
 
 		soln_solid.zeroForms['phi_x'] = phi_x_solid;
 		soln_solid.zeroForms['phi_y'] = phi_y_solid;
 		soln_solid.oneForms['u_x'] = u_x_solid;
 		soln_solid.oneForms['u_y'] = u_y_solid;
-		soln_solid.oneForms_r['sigma11'] = sigma11_r;
-		soln_solid.oneForms_r['sigma12'] = sigma12_r;
-		soln_solid.oneForms_r['sigma22'] = sigma22_r;
+		
 
 		if saveSoln:
 			with open('%s/soln_fluid_%s_%ix%ix%i_dt%0.5f_p_xy%i_p_t%i_p_hiDOP%i_intTest.pkl'%(self.saveDir, self.case_defObj.name, self.N, self.M, self.Ndt, self.T, self.p_xy, self.p_t, self.p_hiDOP), 'wb') as solnFile:
@@ -473,12 +466,12 @@ class fsi3DSpaceTimeSolver():
 				pickle.dump(soln_solid, solnFile, protocol = pickle.HIGHEST_PROTOCOL);
 				solnFile.close();
 		
-		# self.animateFlowmap(soln_fluid, soln_solid, msh_fluid, msh_solid, sem_fluid, sem_solid);
+		self.animateFlowmap(soln_fluid, soln_solid, msh_fluid, msh_solid, sem_fluid, sem_solid);
 		
 		return soln_fluid, soln_solid, msh_fluid, msh_solid, sem_fluid, sem_solid;
 
-	def animateFlowmap(self, soln_fluid, soln_solid, msh_fluid: mesh3dspaceTimeTransfinite, msh_solid: mesh3dspaceTimeTransfinite, sem_fluid: SEM3DspaceTime, sem_solid: SEM3DspaceTime):
-		# t_nan = np.where(np.isnan(soln_fluid.zeroForms['phi_x']))[-1][0] - 1;
+	def animateFlowmap(self, soln_fluid: Solution, soln_solid: Solution, msh_fluid: mesh3dspaceTimeTransfinite, msh_solid: mesh3dspaceTimeTransfinite, sem_fluid: SEM3DspaceTime, sem_solid: SEM3DspaceTime):
+		t_nan = np.where(np.isnan(soln_fluid.zeroForms['phi_x']))[-1][0] - 1;
 
 		# phi_x_fluid = soln_fluid.zeroForms['phi_x'][..., :t_nan];
 		# phi_y_fluid = soln_fluid.zeroForms['phi_y'][..., :t_nan];
@@ -495,26 +488,21 @@ class fsi3DSpaceTimeSolver():
 		# sigma12_r = soln_solid.oneForms_r['sigma12'][:t_nan, ...];
 		# sigma22_r = soln_solid.oneForms_r['sigma22'][:t_nan, ...];
 
-		phi_x_fluid = soln_fluid.zeroForms['phi_x'];
-		phi_y_fluid = soln_fluid.zeroForms['phi_y'];
-		u_x_fluid = soln_fluid.oneForms['u_x'];
-		u_y_fluid = soln_fluid.oneForms['u_y'];
-		pressure_r = soln_fluid.zeroForms_r['pressure'];
-		rho_r = soln_fluid.zeroForms_r['rho'];
-
-		phi_x_solid = soln_solid.zeroForms['phi_x'];
-		phi_y_solid = soln_solid.zeroForms['phi_y'];
-		u_x_solid = soln_solid.oneForms['u_x'];
-		u_y_solid = soln_solid.oneForms['u_y'];
-		sigma11_r = soln_solid.oneForms_r['sigma11'];
-		sigma12_r = soln_solid.oneForms_r['sigma12'];
-		sigma22_r = soln_solid.oneForms_r['sigma22'];
-
+		E10xy, E10_t, _, _ = self.assembleTopologicalOperators(sem_fluid);
 		psi0_fluid = sem_fluid.k_formBasis(0, msh_fluid.xi_hiDOP, msh_fluid.eta_hiDOP, msh_fluid.tau_hiDOP);
-		_, _, psi_t_fluid = sem_fluid.k_formBasis(1, msh_fluid.xi_hiDOP, msh_fluid.eta_hiDOP, msh_fluid.tau_hiDOP);
+		psi_u_fluid, psi_v_fluid, psi_t_fluid = sem_fluid.k_formBasis(1, msh_fluid.xi_hiDOP, msh_fluid.eta_hiDOP, msh_fluid.tau_hiDOP);
 		psi0_solid = sem_solid.k_formBasis(0, msh_solid.xi_hiDOP, msh_solid.eta_hiDOP, msh_solid.tau_hiDOP);
-		_, _, psi_t_solid = sem_solid.k_formBasis(1, msh_solid.xi_hiDOP, msh_solid.eta_hiDOP, msh_solid.tau_hiDOP);
+		psi_u_solid, psi_v_solid, psi_t_solid = sem_solid.k_formBasis(1, msh_solid.xi_hiDOP, msh_solid.eta_hiDOP, msh_solid.tau_hiDOP);
 
+		phi_x_fluid = soln_fluid.zeroForms['phi_x'][..., :t_nan];
+		phi_y_fluid = soln_fluid.zeroForms['phi_y'][..., :t_nan];
+		u_x_fluid = soln_fluid.oneForms['u_x'][..., :t_nan];
+		u_y_fluid = soln_fluid.oneForms['u_y'][..., :t_nan];
+
+		phi_x_solid = soln_solid.zeroForms['phi_x'][..., :t_nan];
+		phi_y_solid = soln_solid.zeroForms['phi_y'][..., :t_nan];
+		u_x_solid = soln_solid.oneForms['u_x'][..., :t_nan];
+		u_y_solid = soln_solid.oneForms['u_y'][..., :t_nan];
 
 		phi_x_fluid_r = sem_fluid.reconstruct(phi_x_fluid, psi0_fluid);
 		phi_y_fluid_r = sem_fluid.reconstruct(phi_y_fluid, psi0_fluid);
@@ -526,6 +514,21 @@ class fsi3DSpaceTimeSolver():
 		u_x_solid_r = sem_solid.reconstruct(u_x_solid, psi_t_solid);
 		u_y_solid_r = sem_solid.reconstruct(u_y_solid, psi_t_solid);
 
+
+		rho0_fluid = self.case_defObj.rho0_f_Func(phi_x_fluid_r[0, ...], phi_y_fluid_r[0, ...]);
+		rho_r = np.zeros_like(phi_x_fluid_r);
+		pressure_r = np.zeros_like(phi_x_fluid_r);
+		for t_idx in range(rho_r.shape[0]):
+			det_J_fluid = self.fluid_solver.detJacobianCalc(E10xy, phi_x_fluid[..., t_idx], phi_y_fluid[..., t_idx], sem_fluid, psi_u_fluid, psi_v_fluid);
+			rho_r[t_idx, ...] = rho0_fluid/det_J_fluid;
+			pressure_r[t_idx, ...] = self.case_defObj.P_ref*rho_r[t_idx, ...]**self.case_defObj.gamma;
+
+		sigma11_r, sigma12_r, sigma22_r = np.zeros_like(phi_x_solid_r), np.zeros_like(phi_x_solid_r), np.zeros_like(phi_x_solid_r);
+		for t_idx in range(rho_r.shape[0]):
+			F11, F12, F21, F22 = self.solid_solver.getF(E10xy, phi_x_solid[..., t_idx], phi_y_solid[..., t_idx], sem_solid, psi_u_solid, psi_v_solid);
+			sigma11_r[t_idx, ...], sigma12_r[t_idx, ...], sigma22_r[t_idx, ...] = self.solid_solver.cauchy_stress(F11, F12, F21, F22);
+
+		
 		x_max = max(np.max(phi_x_fluid_r), np.max(phi_x_solid_r));
 		x_min = min(np.min(phi_x_fluid_r), np.min(phi_x_solid_r));
 		y_max = max(np.max(phi_y_fluid_r), np.max(phi_y_solid_r));
@@ -547,7 +550,7 @@ class fsi3DSpaceTimeSolver():
 
 		# Time text
 		time_text_obj = fig.text(0.25, 0.02, '', ha = 'center', fontsize = 10);
-		rho_levels = np.linspace(rho_r.min()*1.1, rho_r.max()*0.9, 5);
+		rho_levels = np.linspace(1.0, 5.0, 8);
 		# pressure_levels = np.linspace(pressure_r.min(), pressure_r.max(), 10);
 		pressure_levels = np.linspace(95, 105, 10);
 		sigma_levels = np.linspace(sigma11_r.min()*1.1, sigma11_r.max()*0.9, 10);
@@ -602,8 +605,8 @@ class fsi3DSpaceTimeSolver():
 
 		# Create animation
 		print("Creating flowmap animation...")
-		anim = FuncAnimation(fig, update_frame, frames = Ndt, interval = self.T/1000, repeat = True);
-		anim.save('%s/%s_%ix%ix%i_dt%0.5f_p_xy%i_p_t%i_p_hiDOP%i_intTest.mp4'%(self.figAnimSaveDir, self.case_defObj.name, self.N, self.M, self.Ndt, self.T, self.p_xy, self.p_t, self.p_hiDOP), fps = 30, dpi = 300, writer = 'ffmpeg');
+		anim = FuncAnimation(fig, update_frame, frames = t_nan, interval = self.T/1000, repeat = True);
+		# anim.save('%s/%s_%ix%ix%i_dt%0.5f_p_xy%i_p_t%i_p_hiDOP%i_intTest.mp4'%(self.figAnimSaveDir, self.case_defObj.name, self.N, self.M, self.Ndt, self.T, self.p_xy, self.p_t, self.p_hiDOP), fps = 30, dpi = 300, writer = 'ffmpeg');
 
 		# fig2 = plt.figure();
 		# ax2 = fig2.add_subplot(111);
@@ -620,20 +623,20 @@ class fsi3DSpaceTimeSolver():
 
 if __name__ == '__main__':
 	# Number of elements
-	N = 8;
-	M = 4;
-	Ndt = 5000;
+	N = 12;
+	M = 6;
+	Ndt = 40000;
 	# Polynomial degree
-	p_xy = 2;
+	p_xy = 4;
 	p_t = 1;
 	k = 4;
 	case_defObj = caseSetup.pistonTest();
 	solver = fsi3DSpaceTimeSolver(N, M, Ndt, p_xy, p_t, k, case_defObj, flow_module, solid_module);
-	# solver.main(saveSoln = 1);
-	soln_fluid = pickle.load(open('%s/soln_fluid_%s_%ix%ix%i_dt%0.5f_p_xy%i_p_t%i_p_hiDOP%i_intTest.pkl'%(solver.saveDir, solver.case_defObj.name, solver.N, solver.M, solver.Ndt, solver.T, solver.p_xy, solver.p_t, solver.p_hiDOP), 'rb'));
-	soln_solid = pickle.load(open('%s/soln_solid_%s_%ix%ix%i_dt%0.5f_p_xy%i_p_t%i_p_hiDOP%i_intTest.pkl'%(solver.saveDir, solver.case_defObj.name, solver.N, solver.M, solver.Ndt, solver.T, solver.p_xy, solver.p_t, solver.p_hiDOP), 'rb'));
-	msh_fluid = soln_fluid.mesh;
-	msh_solid = soln_solid.mesh;
-	sem_fluid = soln_fluid.sem;
-	sem_solid = soln_solid.sem;
-	solver.animateFlowmap(soln_fluid, soln_solid, msh_fluid, msh_solid, sem_fluid, sem_solid);
+	solver.main(saveSoln = 1);
+	# soln_fluid = pickle.load(open('%s/soln_fluid_%s_%ix%ix%i_dt%0.5f_p_xy%i_p_t%i_p_hiDOP%i_intTest.pkl'%(solver.saveDir, solver.case_defObj.name, solver.N, solver.M, solver.Ndt, solver.T, solver.p_xy, solver.p_t, solver.p_hiDOP), 'rb'));
+	# soln_solid = pickle.load(open('%s/soln_solid_%s_%ix%ix%i_dt%0.5f_p_xy%i_p_t%i_p_hiDOP%i_intTest.pkl'%(solver.saveDir, solver.case_defObj.name, solver.N, solver.M, solver.Ndt, solver.T, solver.p_xy, solver.p_t, solver.p_hiDOP), 'rb'));
+	# msh_fluid = soln_fluid.mesh;
+	# msh_solid = soln_solid.mesh;
+	# sem_fluid = soln_fluid.sem;
+	# sem_solid = soln_solid.sem;
+	# solver.animateFlowmap(soln_fluid, soln_solid, msh_fluid, msh_solid, sem_fluid, sem_solid);

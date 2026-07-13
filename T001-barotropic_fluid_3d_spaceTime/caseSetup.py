@@ -69,8 +69,8 @@ class osciallting_square_bubble():
 		self.gravity_x = 0.;
 		self.gravity_y = 0.;
 		self.P_ref = 1.0;
-		self.P_ambient = 0.0;
 		self.gamma = 1.4;
+		self.P_ambient = -0.85 + self.P_ref;
 		self.BC_L_x = 'natural';
 		self.BC_R_x = 'natural';
 		self.BC_B_x = 'natural';
@@ -101,7 +101,7 @@ class osciallting_square_bubble():
 		return dx_xi, dx_eta, dy_xi, dy_eta, dt_tau;
 
 	def rho0Func(self, x, y):
-		return 0.9*(1 - 0.1*np.cos(2*np.pi*x)*np.cos(4*np.pi*y));
+		return 1.*np.ones_like(x);
 
 	def pi_x0Func(self, x, y):
 		return np.zeros_like(x);
@@ -121,7 +121,7 @@ class Reyleigh_Taylor_instab():
 		self.name = 'RT_instability';
 		self.X0 = [0., 0.5];
 		self.X1 = [0., 2.];
-		self.T = 5e-5;
+		self.T = 5e-4;
 		self.mapping_parms = (0.,);
 		self.gravity_x = 0.;
 		self.gravity_y = 1.;

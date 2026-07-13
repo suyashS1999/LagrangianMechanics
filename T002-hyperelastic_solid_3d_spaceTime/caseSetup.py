@@ -221,3 +221,72 @@ class movingMesh():
 		pos = np.zeros_like(t);
 		u = pos[..., 1:] - pos[..., :-1];
 		return u;
+
+class clamped_beam():
+	def __init__(self):
+		self.name = 'clamped_beam';
+		self.X0 = [0., 2.];
+		self.X1 = [0., 1.];
+		self.T = 1e-3;
+		self.mapping_parms = ();
+		self.gravity_x = 0.;
+		self.gravity_y = 0.;
+		self.Lambda = 43.2099;
+		self.mu = 18.5185;
+		self.BC_L_x = 'essential';
+		self.BC_R_x = 'essential';
+		self.BC_B_x = 'natural';
+		self.BC_T_x = 'natural';
+		self.BC_L_y = 'essential';
+		self.BC_R_y = 'essential';
+		self.BC_B_y = 'natural';
+		self.BC_T_y = 'natural';
+
+	def Phi(self, xi, eta, tau, X0, X1, T, Kx, Ky, i, j):
+		q = T*(1 + tau)/2;
+		r = X0[0] + ((X0[1] - X0[0])/Kx)*(i + (xi + 1)/2);
+		s = X1[0] + ((X1[1] - X1[0])/Ky)*(j + (eta + 1)/2);
+		x = r;
+		y = 0.5*s - 0.5;
+		t = q;
+		return x, y, t;
+
+	def dPhi(self, xi, eta, tau, X0, X1, T, Kx, Ky, i, j):
+		q = T*(1 + tau)/2;
+		r = X0[0] + ((X0[1] - X0[0])/Kx)*(i + (xi + 1)/2);
+		s = X1[0] + ((X1[1] - X1[0])/Ky)*(j + (eta + 1)/2);
+		dx_xi = ((X0[1] - X0[0])/Kx)/2*(r**0);
+		dx_eta = ((X1[1] - X1[0])/Ky)/2*(r*0);
+		dy_xi = ((X0[1] - X0[0])/Kx)/2*(s*0);
+		dy_eta = ((X1[1] - X1[0])/Ky)/2*(0.5*s**0);
+		dt_tau = T/2*(q**0);
+		return dx_xi, dx_eta, dy_xi, dy_eta, dt_tau;
+
+	def rho0Func(self, x, y):
+		return 1*np.ones_like(x);
+
+	def pi_x0Func(self, x, y):
+		return np.zeros_like(x);
+
+	def pi_y0Func(self, x, y):
+		return np.zeros_like(x);
+
+	def u_x_L_Func(self, y, t):
+		pos = np.zeros_like(t);
+		u = pos[..., 1:] - pos[..., :-1];
+		return u;
+
+	def u_x_R_Func(self, y, t):
+		pos = np.zeros_like(t);
+		u = pos[..., 1:] - pos[..., :-1];
+		return u;
+
+	def u_y_L_Func(self, x, t):
+		pos = np.zeros_like(t);
+		u = pos[..., 1:] - pos[..., :-1];
+		return u;
+
+	def u_y_R_Func(self, x, t):
+		pos = 0.1*np.sin(2*np.pi*t);
+		u = pos[..., 1:] - pos[..., :-1];
+		return u;

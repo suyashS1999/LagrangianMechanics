@@ -269,9 +269,13 @@ class SEM3DspaceTime():
 			n_, m_, i_, k_ = np.meshgrid(n, m, i, k, indexing='ij');
 
 			g1_B = gid(n_, m_, i_, 0, k_);
-			g1_B_b = gid(n[-1], m[-1], pxy, 0, k);
-			g1_B1 = np.concatenate((g1_B[:, :, :, 1:].ravel(), g1_B_b[1:].ravel()));
-			g1_B2 = np.concatenate((g1_B[:, :, :, 0:-1].ravel(), g1_B_b[0:-1].ravel()));
+			if not BC_R == 'essential' and not BC_L == 'essential':
+				g1_B_b = gid(n[-1], m[-1], pxy, 0, k);
+				g1_B1 = np.concatenate((g1_B[:, :, :, 1:].ravel(), g1_B_b[1:].ravel()));
+				g1_B2 = np.concatenate((g1_B[:, :, :, 0:-1].ravel(), g1_B_b[0:-1].ravel()));
+			else:
+				g1_B1 = g1_B[:, :, 1:, 1:].ravel();
+				g1_B2 = g1_B[:, :, 1:, 0:-1].ravel();
 			n_constraints = g1_B1.shape[0];
 			rows_B = np.repeat(np.arange(n_constraints), 2);
 			cols_B = np.empty(2 * n_constraints, dtype = int);

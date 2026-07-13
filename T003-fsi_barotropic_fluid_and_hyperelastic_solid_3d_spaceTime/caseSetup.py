@@ -102,19 +102,19 @@ class pistonTest():
 		self.name = 'pistonTest';
 		self.X0 = [0., 2.];
 		self.X1 = [0., 1.];
-		self.T = 0.0002;
+		self.T = 1e-4;
 		self.mapping_parms = ();
 		self.gravity_x = 0.;
-		self.gravity_y = 2.;
+		self.gravity_y = 0.;
 		self.gamma = 1.4;
-		self.P_ref = 1000.0;
-		self.P_ambient = self.P_ref;
-		self.Lambda = 2*432.099;
-		self.mu = 2*185.185;
-		self.rho_h, self.rho_l = 5.0, 1.0;
-		self.lambda_rho = self.X0[1];
-		self.delta = 0.01*self.lambda_rho;
-		self.a = 0.2*self.lambda_rho;
+		self.rho_h, self.rho_l = 0.5, 0.5;
+		self.lambda_rho = 0.5;
+		self.delta = 0.01;
+		self.A = 0.1;
+		self.c = 1.0;
+		self.P_ref = 100.0;
+		self.Lambda = 43.2099;
+		self.mu = 18.5185;
 		self.BC_L_x_f = 'essential';
 		self.BC_R_x_f = 'essential';
 		self.BC_B_x_f = 'natural';
@@ -122,7 +122,7 @@ class pistonTest():
 		self.BC_L_y_f = 'natural';
 		self.BC_R_y_f = 'natural';
 		self.BC_B_y_f = 'natural';
-		self.BC_T_y_f = 'natural';
+		self.BC_T_y_f = 'essential';
 
 		self.BC_L_x_s = 'essential';
 		self.BC_R_x_s = 'essential';
@@ -138,7 +138,7 @@ class pistonTest():
 		r = X0[0] + ((X0[1] - X0[0])/Kx)*(i + (xi + 1)/2);
 		s = X1[0] + ((X1[1] - X1[0])/Ky)*(j + (eta + 1)/2);
 		x = r;
-		y = 0.5 + s;
+		y = s;
 		t = q;
 		return x, y, t;
 
@@ -158,7 +158,7 @@ class pistonTest():
 		r = X0[0] + ((X0[1] - X0[0])/Kx)*(i + (xi + 1)/2);
 		s = X1[0] + ((X1[1] - X1[0])/Ky)*(j + (eta + 1)/2);
 		x = r;
-		y = 0.5*s;
+		y = 0.5*s - 0.5;
 		t = q;
 		return x, y, t;
 
@@ -174,10 +174,10 @@ class pistonTest():
 		return dx_xi, dx_eta, dy_xi, dy_eta, dt_tau;
 
 	def rho0_f_Func(self, x, y):
-		return np.ones_like(x);
+		return ((self.rho_h + self.rho_l)/2. + (self.rho_h - self.rho_l)/2.*np.tanh(1/self.delta*(y - (self.c + self.A*np.sin(2*np.pi*x/self.lambda_rho + np.pi/2)))));
 
 	def rho0_s_Func(self, x, y):
-		return 2.*np.ones_like(x) + np.sin(1.5*np.pi*x);
+		return 1*np.ones_like(x);
 
 	def pi_x0_f_Func(self, x, y):
 		return np.zeros_like(x);
@@ -217,12 +217,12 @@ class pistonTest():
 		return u;
 
 	def u_y_L_s_Func(self, y, t):
-		pos = np.zeros_like(y);
+		pos = 0.*np.sin(2*np.pi*t);
 		u = pos[..., 1:] - pos[..., :-1];
 		return u;
 
 	def u_y_R_s_Func(self, y, t):
-		pos = np.zeros_like(y);
+		pos = 0.1*np.sin(np.pi*t)*(t <= 1.0);
 		u = pos[..., 1:] - pos[..., :-1];
 		return u;
 
