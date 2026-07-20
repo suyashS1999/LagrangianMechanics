@@ -64,18 +64,18 @@ class hyperelasticSolid3DSpaceTimeSolver():
 		E22 = 0.5*(C22 - 1);
 		return E11, E12, E22;
 
-	def second_piola_kirchoff(self, C11, C12, C22):
+	def second_piola_kirchoff(self, C11, C12, C22, mu, Lambda):
 		E11, E12, E22 = self.green_lagrange_strain(C11, C12, C22);
 		trE = E11 + E22;
 
-		S11 = self.case_defObj.Lambda*trE + 2*self.case_defObj.mu*E11;
-		S12 = 2*self.case_defObj.mu*E12;
-		S22 = self.case_defObj.Lambda*trE + 2*self.case_defObj.mu*E22;
+		S11 = Lambda*trE + 2*mu*E11;
+		S12 = 2*mu*E12;
+		S22 = Lambda*trE + 2*mu*E22;
 		return S11, S12, S22;
 
-	def cauchy_stress(self, F11, F12, F21, F22):
+	def cauchy_stress(self, F11, F12, F21, F22, mu, Lambda):
 		C11, C12, C22 = self.right_cauchy_green(F11, F12, F21, F22);
-		S11, S12, S22 = self.second_piola_kirchoff(C11, C12, C22);
+		S11, S12, S22 = self.second_piola_kirchoff(C11, C12, C22, mu, Lambda);
 
 		det_F = self.detJacobian(F11, F12, F21, F22);
 		sigma11 = (F11*(S11*F11 + S12*F12) + F12*(S12*F11 + S22*F12))/det_F;
@@ -166,7 +166,7 @@ class hyperelasticSolid3DSpaceTimeSolver():
 		rho0 = self.case_defObj.rho0Func(sem.reconstruct(phi_x0, psi0), sem.reconstruct(phi_y0, psi0));
 		F11, F12, F21, F22 = self.getF(E10xy, phi_x0, phi_y0, sem, psi_u, psi_v);
 		det_J0 = self.detJacobian(F11, F12, F21, F22);
-		sigma11, sigma12, sigma22 = self.cauchy_stress(F11, F12, F21, F22);
+		sigma11, sigma12, sigma22 = self.cauchy_stress(F11, F12, F21, F22, self.case_defObj.mu, self.case_defObj.Lambda);
 
 		M1_t, M1inv_t = self.assembleMetricOperators(msh, sem, rho0);
 		# Needs fixing for general initial conditions
@@ -271,7 +271,7 @@ class hyperelasticSolid3DSpaceTimeSolver():
 
 				F11_new, F12_new, F21_new, F22_new = self.getF(E10xy, phi_x_new, phi_y_new, sem, psi_u, psi_v);
 				det_J_new = self.detJacobian(F11_new, F12_new, F21_new, F22_new);
-				sigma11, sigma12, sigma22 = self.cauchy_stress(F11_new, F12_new, F21_new, F22_new);
+				sigma11, sigma12, sigma22 = self.cauchy_stress(F11_new, F12_new, F21_new, F22_new, self.case_defObj.mu, self.case_defObj.Lambda);
 
 				resd = np.linalg.norm(det_J_new - det_J0);
 				det_J0 = det_J_new.copy();

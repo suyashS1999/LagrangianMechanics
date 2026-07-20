@@ -105,16 +105,19 @@ class pistonTest():
 		self.T = 1e-4;
 		self.mapping_parms = ();
 		self.gravity_x = 0.;
-		self.gravity_y = 0.;
+		self.gravity_y = 1.;
 		self.gamma = 1.4;
-		self.rho_h, self.rho_l = 0.5, 0.5;
+		self.rho_h, self.rho_l = 2.0, 0.5;
 		self.lambda_rho = 0.5;
 		self.delta = 0.01;
-		self.A = 0.1;
+		# self.A = 0.1;
 		self.c = 1.0;
-		self.P_ref = 100.0;
-		self.Lambda = 43.2099;
-		self.mu = 18.5185;
+		self.P_ref = 1000.0;
+		self.P_ambient = 0.0;
+		self.Lambda_solid = 43.2099;
+		self.mu_solid = 18.5185;
+		self.Lambda_fluid = 0.001;
+		self.mu_fluid = 0.001;
 		self.BC_L_x_f = 'essential';
 		self.BC_R_x_f = 'essential';
 		self.BC_B_x_f = 'natural';
@@ -122,7 +125,7 @@ class pistonTest():
 		self.BC_L_y_f = 'natural';
 		self.BC_R_y_f = 'natural';
 		self.BC_B_y_f = 'natural';
-		self.BC_T_y_f = 'essential';
+		self.BC_T_y_f = 'natural';
 
 		self.BC_L_x_s = 'essential';
 		self.BC_R_x_s = 'essential';
@@ -174,7 +177,7 @@ class pistonTest():
 		return dx_xi, dx_eta, dy_xi, dy_eta, dt_tau;
 
 	def rho0_f_Func(self, x, y):
-		return ((self.rho_h + self.rho_l)/2. + (self.rho_h - self.rho_l)/2.*np.tanh(1/self.delta*(y - (self.c + self.A*np.sin(2*np.pi*x/self.lambda_rho + np.pi/2)))));
+		return self.rho_l + (self.rho_h - self.rho_l)*0.25*(1 - np.tanh(1/self.delta*(x - 1.0)))*(1 - np.tanh(1/self.delta*(y - 0.5)));
 
 	def rho0_s_Func(self, x, y):
 		return 1*np.ones_like(x);
@@ -222,7 +225,7 @@ class pistonTest():
 		return u;
 
 	def u_y_R_s_Func(self, y, t):
-		pos = 0.1*np.sin(np.pi*t)*(t <= 1.0);
+		pos = 0.*np.sin(np.pi*t)*(t <= 1.0);
 		u = pos[..., 1:] - pos[..., :-1];
 		return u;
 

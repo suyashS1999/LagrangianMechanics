@@ -89,10 +89,7 @@ class barotropicFuild3DSpaceTimeSolver():
 	
 		return du_x_dx, du_x_dy, du_y_dx, du_y_dy;
 
-	def computeCauchyStressVisc(self, du_x_dx, du_x_dy, du_y_dx, du_y_dy):
-		mu = self.case_defObj.mu;
-		Lambda = self.case_defObj.Lambda;
-
+	def computeCauchyStressVisc(self, du_x_dx, du_x_dy, du_y_dx, du_y_dy, mu, Lambda):
 		sigma_xx = 2*mu*du_x_dx + Lambda*(du_x_dx + du_y_dy);
 		sigma_xy = mu*(du_x_dy + du_y_dx);
 		sigma_yy = 2*mu*du_y_dy + Lambda*(du_x_dx + du_y_dy);
@@ -220,8 +217,8 @@ class barotropicFuild3DSpaceTimeSolver():
 
 		M1_t, M1inv_t = self.assembleMetricOperators(msh, sem, rho0);
 		# Needs fixing for general initial conditions
-		# pi_x0 = np.einsum('Kil, lK -> iK', M1_t, self.case_defObj.pi_x0Func(phi_x0[:msh.p_t*msh.nNodes_per_elem, :], phi_y0[:msh.p_t*msh.nNodes_per_elem, :]));
-		# pi_y0 = np.einsum('Kil, lK -> iK', M1_t, self.case_defObj.pi_y0Func(phi_x0[:msh.p_t*msh.nNodes_per_elem, :], phi_y0[:msh.p_t*msh.nNodes_per_elem, :]));
+		pi_x0 = np.einsum('Kil, lK -> iK', M1_t, self.case_defObj.pi_x0Func(phi_x0[:msh.p_t*msh.nNodes_per_elem, :], phi_y0[:msh.p_t*msh.nNodes_per_elem, :]));
+		pi_y0 = np.einsum('Kil, lK -> iK', M1_t, self.case_defObj.pi_y0Func(phi_x0[:msh.p_t*msh.nNodes_per_elem, :], phi_y0[:msh.p_t*msh.nNodes_per_elem, :]));
 		gravity_source_x, gravity_source_y = self.computeSourceTerms(msh, sem, rho0*self.case_defObj.gravity_x, rho0*self.case_defObj.gravity_y, psi0);
 
 		pressure_hodge_optimal_path = np.einsum_path('Kixyt, Kjxyt, Kxyt, x, y, t -> Kij', psi_u, psi_v, det_J0, msh.wx_hiDOP, msh.wy_hiDOP, msh.wt_hiDOP, optimize = 'optimal')[0];
@@ -235,8 +232,8 @@ class barotropicFuild3DSpaceTimeSolver():
 		phi_x[:, :, 0] = phi_x0;
 		phi_y[:, :, 0] = phi_y0;
 		pi_x, pi_y = np.zeros(((msh.p_t + 1)*msh.nNodes_per_elem, msh.N*msh.M, Ndt + 1)), np.zeros(((msh.p_t + 1)*msh.nNodes_per_elem, msh.N*msh.M, Ndt + 1));
-		# pi_x[:msh.nNodes_per_elem, :, 0] = pi_x0[:msh.nNodes_per_elem, :];
-		# pi_y[:msh.nNodes_per_elem, :, 0] = pi_y0[:msh.nNodes_per_elem, :];
+		pi_x[:msh.nNodes_per_elem, :, 0] = pi_x0[:msh.nNodes_per_elem, :];
+		pi_y[:msh.nNodes_per_elem, :, 0] = pi_y0[:msh.nNodes_per_elem, :];
 		u_x, u_y = np.zeros(((msh.p_t)*msh.nNodes_per_elem, msh.N*msh.M, Ndt + 1)), np.zeros(((msh.p_t)*msh.nNodes_per_elem, msh.N*msh.M, Ndt + 1));
 		pressure_r = np.zeros((Ndt + 1, *det_J0.shape));
 		pressure_r[0, ...] = P_ref*(rho0/det_J0)**gamma;
@@ -309,7 +306,7 @@ class barotropicFuild3DSpaceTimeSolver():
 				iteration += 1;
 				P_W = P_ref*((rho0/det_J0)**gamma) + P_ambient;
 				du_x_dx, du_x_dy, du_y_dx, du_y_dy = self.computeVelocityGradient(E10_t, E10xy, phi_x_new, phi_y_new, sem, psi_t_GLL, psi_u, psi_v);
-				sigma11, sigma12, sigma22 = self.computeCauchyStressVisc(du_x_dx, du_x_dy, du_y_dx, du_y_dy);
+				sigma11, sigma12, sigma22 = self.computeCauchyStressVisc(du_x_dx, du_x_dy, du_y_dx, du_y_dy, self.case_defObj.mu, self.case_defObj.Lambda);
 
 				# Pressure Hodge matrices
 				H_xy = self.HodgeTensor(psi_u, psi_v, P_W*msh.detJ_hiDOP*msh.J_hiDOP[:, -1, ...], msh.wx_hiDOP, msh.wy_hiDOP, msh.wt_hiDOP, opt_path = pressure_hodge_optimal_path);
@@ -531,16 +528,16 @@ class barotropicFuild3DSpaceTimeSolver():
 
 if __name__ == '__main__':
 	# Number of elements
-	N = 6;
-	M = 3;
-	Ndt = 700;
+	N = 1;
+	M = 1;
+	Ndt = 100;
 	# Polynomial degree
 	p_xy = 3;
 	p_t = 1;
 	k = 4;
-	case_defObj = caseSetup.Couette_oscillating();
+	case_defObj = caseSetup.Taylor_Green_vortex();
 	solver = barotropicFuild3DSpaceTimeSolver(N, M, Ndt, p_xy, p_t, k, case_defObj);
-	solver.main(saveSoln = 0, plotOn = 1, savePlots = 1);
+	solver.main(saveSoln = 0, plotOn = 1, savePlots = 0);
 
 	# soln = pickle.load(open('%s/soln_fluid_%s_%ix%ix%i_dt%0.5f_p_xy%i_p_t%i_p_hiDOP%i.pkl'%(solver.saveDir, solver.case_defObj.name, solver.N, solver.M, solver.Ndt, solver.T, solver.p_xy, solver.p_t, solver.p_hiDOP), 'rb'));
 	# solver.postPlot(soln, savePlots = False);
