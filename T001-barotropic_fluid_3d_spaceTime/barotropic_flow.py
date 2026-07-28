@@ -9,6 +9,7 @@ import scipy.sparse.linalg as la
 import caseSetup
 import os
 import pickle
+import time
 
 # ==========================================================================
 # ========================= Solver object ==================================
@@ -682,7 +683,9 @@ if __name__ == '__main__':
 	k = 4;
 	case_defObj = caseSetup.osciallting_square_bubble();
 	solver = barotropicFuild3DSpaceTimeSolver(N, M, Ndt, p_xy, p_t, k, case_defObj);
-	solver.main(saveSoln = 0, plotOn = 1);
+	st = time.time();
+	solver.main(saveSoln = 0, plotOn = 0);
+	print('Total time taken: %0.4f seconds'%(time.time() - st));
 
 	# soln = pickle.load(open('%s/soln_fluid_%s_%ix%ix%i_dt%0.5f_p_xy%i_p_t%i_p_hiDOP%i.pkl'%(solver.saveDir, solver.case_defObj.name, solver.N, solver.M, solver.Ndt, solver.T, solver.p_xy, solver.p_t, solver.p_hiDOP), 'rb'));
 	# solver.postPlot(soln, savePlots = False);

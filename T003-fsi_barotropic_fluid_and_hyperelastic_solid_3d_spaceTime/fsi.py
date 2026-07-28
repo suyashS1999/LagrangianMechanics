@@ -496,7 +496,7 @@ class fsi3DSpaceTimeSolver():
 
 		# Time text
 		time_text_obj = fig.text(0.25, 0.02, '', ha = 'center', fontsize = 10);
-		rho_levels = np.linspace(0.5, 2.0, 10);
+		rho_levels = np.linspace(1.0, 4.0, 10);
 		# pressure_levels = np.linspace(pressure_r.min(), pressure_r.max(), 10);
 		pressure_levels = np.linspace(95, 105, 10);
 		sigma_levels = np.linspace(sigma11_r.min()*1.1, sigma11_r.max()*0.9, 10);
@@ -569,11 +569,11 @@ class fsi3DSpaceTimeSolver():
 
 if __name__ == '__main__':
 	# Number of elements
-	N = 4;
-	M = 3;
-	Ndt = 50000;
+	N = 6;
+	M = 4;
+	Ndt = 100000;
 	# Polynomial degree
-	p_xy = 3;
+	p_xy = 4;
 	p_t = 1;
 	k = 4;
 	case_defObj = caseSetup.pistonTest();
