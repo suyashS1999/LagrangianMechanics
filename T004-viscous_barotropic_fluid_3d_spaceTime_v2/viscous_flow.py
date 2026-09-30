@@ -2,6 +2,7 @@ import numpy as np
 from numeriX_spaceTime_v2._3d_spaceTime.mesh import mesh3dspaceTimeTransfinite
 from numeriX_spaceTime_v2._3d_spaceTime.mimeticSEM import SEM3DspaceTime
 from numeriX_spaceTime_v2.solution import Solution
+from numeriX_spaceTime_v2.mimeticMachinery import CSRAssemblyCache
 import matplotlib.pyplot as plt
 plt.style.use('./pltStyle.mplstyle')
 import scipy.sparse as sp
@@ -36,6 +37,7 @@ class barotropicFuild3DSpaceTimeSolver():
 		self.iter_blend_factor = 0.3;
 		self.anderson_depth = 4;
 		self.anderson_reg = 0.;
+		self._sysCache = None;
 
 	def assembleTopologicalOperators(self, sem: SEM3DspaceTime):
 		E10xy = sem.E10_xy();
@@ -119,11 +121,7 @@ class barotropicFuild3DSpaceTimeSolver():
 		# (see self.idx_pi_x_st/idx_pi_y_st/idx_phi_x/idx_phi_y/idx_pi_x/idx_pi_y):
 		# pressure contributes only the (C,D)/(D,C) off-diagonal coupling
 		# (DP_x_conservative/DP_y_conservative), while the viscous stress adds all
-		# four (C,C)/(C,D)/(D,C)/(D,D) blocks. Building n_elems separate
-		# sp.bmat(...) blocks + sp.block_diag(...) every Newton iteration is the
-		# dominant cost (scipy's general bmat/coo machinery has heavy per-call
-		# overhead); assemble the whole block-diagonal system directly as one
-		# set of COO triplets instead.
+		# four (C,C)/(C,D)/(D,C)/(D,D) blocks.
 		A = p_t*nN;
 		B = p_t*nN;
 		C = (p_t + 1)*nN;
@@ -163,48 +161,97 @@ class barotropicFuild3DSpaceTimeSolver():
 		D_yx_all = DP_y_conservative + D_yx_visc;
 		D_yy_all = D_yy_visc;
 
-		elem_offsets = np.arange(n_elems)*L;
+		# Only D_xx_all/D_xy_all/D_yx_all/D_yy_all vary between Newton
+		# iterations -- M1inv_t and every topological block (E10_t,
+		# tEgamma0_loc_t, Egamma0_loc_t, Egamma0_x, Egamma0_y) are fixed for
+		# the solver's lifetime, and so is the whole block layout's sparsity
+		# pattern (rows/cols below). Building n_elems separate sp.bmat(...)
+		# blocks + a fresh COO->CSR sort every Newton iteration (the original
+		# approach) is by far the dominant cost here; instead the sparsity
+		# pattern is assembled once into a CSRAssemblyCache (first call only)
+		# and every call after that just recomputes this small varying data
+		# vector and permutes it directly into a CSR matrix -- see
+		# CSRAssemblyCache in mimeticMachinery.py.
+		varying_data = np.concatenate((
+			D_xx_all.reshape(n_elems, -1).ravel(),
+			D_xy_all.reshape(n_elems, -1).ravel(),
+			D_yx_all.reshape(n_elems, -1).ravel(),
+			D_yy_all.reshape(n_elems, -1).ravel(),
+		));
 
-		def dense_block_triplets(row_off, col_off, row_size, col_size, data_K):
-			r, c = np.meshgrid(np.arange(row_size), np.arange(col_size), indexing = 'ij');
-			r = r.ravel(); c = c.ravel();
-			rows = (elem_offsets[:, np.newaxis] + row_off + r[np.newaxis, :]).ravel();
-			cols = (elem_offsets[:, np.newaxis] + col_off + c[np.newaxis, :]).ravel();
-			data = data_K.reshape(n_elems, -1).ravel();
-			return rows, cols, data;
+		if self._sysCache is None:
+			elem_offsets = np.arange(n_elems)*L;
 
-		def const_block_triplets(row_off, col_off, mat):
-			coo = mat.tocoo();
-			rows = (elem_offsets[:, np.newaxis] + row_off + coo.row[np.newaxis, :]).ravel();
-			cols = (elem_offsets[:, np.newaxis] + col_off + coo.col[np.newaxis, :]).ravel();
-			data = np.tile(coo.data, n_elems);
-			return rows, cols, data;
+			def dense_block_triplets(row_off, col_off, row_size, col_size, data_K):
+				r, c = np.meshgrid(np.arange(row_size), np.arange(col_size), indexing = 'ij');
+				r = r.ravel(); c = c.ravel();
+				rows = (elem_offsets[:, np.newaxis] + row_off + r[np.newaxis, :]).ravel();
+				cols = (elem_offsets[:, np.newaxis] + col_off + c[np.newaxis, :]).ravel();
+				data = data_K.reshape(n_elems, -1).ravel();
+				return rows, cols, data;
 
-		neg_E10_t = -E10_t;
-		E10_t_T = E10_t.T;
+			def const_block_triplets(row_off, col_off, mat):
+				coo = mat.tocoo();
+				rows = (elem_offsets[:, np.newaxis] + row_off + coo.row[np.newaxis, :]).ravel();
+				cols = (elem_offsets[:, np.newaxis] + col_off + coo.col[np.newaxis, :]).ravel();
+				data = np.tile(coo.data, n_elems);
+				return rows, cols, data;
 
-		parts = [
-			dense_block_triplets(off_A, off_A, A, A, M1inv_t),
-			const_block_triplets(off_A, off_C, neg_E10_t),
-			dense_block_triplets(off_B, off_B, B, B, M1inv_t),
-			const_block_triplets(off_B, off_D, neg_E10_t),
-			const_block_triplets(off_C, off_A, E10_t_T),
-			dense_block_triplets(off_C, off_C, C, C, D_xx_all),
-			dense_block_triplets(off_C, off_D, C, D, D_xy_all),
-			const_block_triplets(off_C, off_E, tEgamma0_loc_t),
-			const_block_triplets(off_D, off_B, E10_t_T),
-			dense_block_triplets(off_D, off_C, D, C, D_yx_all),
-			dense_block_triplets(off_D, off_D, D, D, D_yy_all),
-			const_block_triplets(off_D, off_F, tEgamma0_loc_t),
-			const_block_triplets(off_E, off_C, Egamma0_loc_t),
-			const_block_triplets(off_F, off_D, Egamma0_loc_t),
-		];
+			def const_block_triplets_global(row_off, col_off, mat):
+				# Same as const_block_triplets, but for operators (Egamma0_x/
+				# Egamma0_y and their transposes) that are already assembled
+				# over the full n_elems*L block-diagonal system rather than
+				# per-element, so no elem_offsets tiling applies.
+				coo = mat.tocoo();
+				return row_off + coo.row, col_off + coo.col, coo.data;
 
-		rows = np.concatenate([p[0] for p in parts]);
-		cols = np.concatenate([p[1] for p in parts]);
-		data = np.concatenate([p[2] for p in parts]);
+			neg_E10_t = -E10_t;
+			E10_t_T = E10_t.T;
 
-		global_sys = sp.csr_matrix((data, (rows, cols)), shape = (n_elems*L, n_elems*L));
+			const_parts = [
+				dense_block_triplets(off_A, off_A, A, A, M1inv_t),
+				const_block_triplets(off_A, off_C, neg_E10_t),
+				dense_block_triplets(off_B, off_B, B, B, M1inv_t),
+				const_block_triplets(off_B, off_D, neg_E10_t),
+				const_block_triplets(off_C, off_A, E10_t_T),
+				const_block_triplets(off_C, off_E, tEgamma0_loc_t),
+				const_block_triplets(off_D, off_B, E10_t_T),
+				const_block_triplets(off_D, off_F, tEgamma0_loc_t),
+				const_block_triplets(off_E, off_C, Egamma0_loc_t),
+				const_block_triplets(off_F, off_D, Egamma0_loc_t),
+			];
+			varying_parts_rowcol = [
+				dense_block_triplets(off_C, off_C, C, C, D_xx_all)[:2],
+				dense_block_triplets(off_C, off_D, C, D, D_xy_all)[:2],
+				dense_block_triplets(off_D, off_C, D, C, D_yx_all)[:2],
+				dense_block_triplets(off_D, off_D, D, D, D_yy_all)[:2],
+			];
+
+			self._const_prefix_data = np.concatenate([p[2] for p in const_parts]);
+			inner_shape = n_elems*L;
+			rows_list = [p[0] for p in const_parts] + [p[0] for p in varying_parts_rowcol];
+			cols_list = [p[1] for p in const_parts] + [p[1] for p in varying_parts_rowcol];
+
+			if Egamma0_x.shape[0] == 0:
+				self._egamma_suffix_data = np.zeros(0);
+				full_shape = (inner_shape, inner_shape);
+			else:
+				gx, gy = Egamma0_x.shape[0], Egamma0_y.shape[0];
+				full_shape = (inner_shape + gx + gy, inner_shape + gx + gy);
+				egamma_parts = [
+					const_block_triplets_global(0, inner_shape, Egamma0_x.T),
+					const_block_triplets_global(0, inner_shape + gx, Egamma0_y.T),
+					const_block_triplets_global(inner_shape, 0, Egamma0_x),
+					const_block_triplets_global(inner_shape + gx, 0, Egamma0_y),
+				];
+				rows_list += [p[0] for p in egamma_parts];
+				cols_list += [p[1] for p in egamma_parts];
+				self._egamma_suffix_data = np.concatenate([p[2] for p in egamma_parts]);
+
+			self._sysCache = CSRAssemblyCache(np.concatenate(rows_list), np.concatenate(cols_list), full_shape);
+
+		full_data = np.concatenate((self._const_prefix_data, varying_data, self._egamma_suffix_data));
+		sys = self._sysCache.assemble(full_data);
 
 		local_rhs = np.zeros((n_elems, L));
 		local_rhs[:, off_C:off_D] = pi_x.T + source_x.reshape(n_elems, -1) + traction_x.T;
@@ -214,12 +261,8 @@ class barotropicFuild3DSpaceTimeSolver():
 		global_rhs = local_rhs.flatten();
 
 		if Egamma0_x.shape[0] == 0:
-			return global_sys, global_rhs;
+			return sys, global_rhs;
 
-		sys = sp.bmat([[global_sys, Egamma0_x.T, Egamma0_y.T], \
-					[Egamma0_x, None, None], \
-					[Egamma0_y, None, None]], format = 'csr');
-		
 		F = np.concatenate((global_rhs, Bc_x, Bc_y));
 
 		return sys, F;
@@ -389,16 +432,24 @@ class barotropicFuild3DSpaceTimeSolver():
 				du_x_dx, du_x_dy, du_y_dx, du_y_dy = self.computeVelocityGradient(E10_t, E10xy, phi_x_new, phi_y_new, sem, psi_t_GLL, psi_u, psi_v);
 				sigma11, sigma12, sigma22 = self.computeCauchyStressVisc(du_x_dx, du_x_dy, du_y_dx, du_y_dy, self.case_defObj.mu, self.case_defObj.Lambda);
 
+				# HodgeTensor(psi_l, psi_k, W) is exactly HodgeTensor(psi_k,
+				# psi_l, W).T (same weight W, only the two basis arguments
+				# swap roles -- H[K,i,j] = sum_q basis_k[i,q] W[q] basis_l[j,q]
+				# is symmetric under (basis_k<->basis_l, i<->j)) -- verified
+				# numerically to machine precision. So every H_yx* never
+				# needs its own batched matmul; it's just H_xy*'s per-element
+				# transpose, halving the number of O(ni*nj*nq) Hodge
+				# contractions per Newton iteration.
 				# Pressure Hodge matrices
 				H_xy = self.HodgeTensor(psi_u, psi_v, P_W*msh.detJ_hiDOP*msh.J_hiDOP[:, -1, ...], msh.wx_hiDOP, msh.wy_hiDOP, msh.wt_hiDOP, opt_path = pressure_hodge_optimal_path);
-				H_yx = self.HodgeTensor(psi_v, psi_u, P_W*msh.detJ_hiDOP*msh.J_hiDOP[:, -1, ...], msh.wx_hiDOP, msh.wy_hiDOP, msh.wt_hiDOP, opt_path = pressure_hodge_optimal_path);
+				H_yx = H_xy.transpose(0, 2, 1);
 				# Viscous stress Hodge matrices
 				H_xy_11 = -self.HodgeTensor(psi_u, psi_v, sigma11*msh.detJ_hiDOP*msh.J_hiDOP[:, -1, ...], msh.wx_hiDOP, msh.wy_hiDOP, msh.wt_hiDOP, opt_path = pressure_hodge_optimal_path);
 				H_xy_12 = -self.HodgeTensor(psi_u, psi_v, sigma12*msh.detJ_hiDOP*msh.J_hiDOP[:, -1, ...], msh.wx_hiDOP, msh.wy_hiDOP, msh.wt_hiDOP, opt_path = pressure_hodge_optimal_path);
 				H_xy_22 = -self.HodgeTensor(psi_u, psi_v, sigma22*msh.detJ_hiDOP*msh.J_hiDOP[:, -1, ...], msh.wx_hiDOP, msh.wy_hiDOP, msh.wt_hiDOP, opt_path = pressure_hodge_optimal_path);
-				H_yx_11 = -self.HodgeTensor(psi_v, psi_u, sigma11*msh.detJ_hiDOP*msh.J_hiDOP[:, -1, ...], msh.wx_hiDOP, msh.wy_hiDOP, msh.wt_hiDOP, opt_path = pressure_hodge_optimal_path);
-				H_yx_12 = -self.HodgeTensor(psi_v, psi_u, sigma12*msh.detJ_hiDOP*msh.J_hiDOP[:, -1, ...], msh.wx_hiDOP, msh.wy_hiDOP, msh.wt_hiDOP, opt_path = pressure_hodge_optimal_path);
-				H_yx_22 = -self.HodgeTensor(psi_v, psi_u, sigma22*msh.detJ_hiDOP*msh.J_hiDOP[:, -1, ...], msh.wx_hiDOP, msh.wy_hiDOP, msh.wt_hiDOP, opt_path = pressure_hodge_optimal_path);
+				H_yx_11 = H_xy_11.transpose(0, 2, 1);
+				H_yx_12 = H_xy_12.transpose(0, 2, 1);
+				H_yx_22 = H_xy_22.transpose(0, 2, 1);
 
 				sys, rhs = self.assembleGlobalSysF(msh, M1inv_t, E10_t, E10xy, tEgamma0_loc_t, Egamma0_loc_t, Egamma0_x, Egamma0_y, Bc_x, Bc_y, H_xy, H_yx, H_xy_11, H_xy_12, H_xy_22, H_yx_11, H_yx_12, H_yx_22, pi_x[:, :, t_idx], pi_y[:, :, t_idx], phi_x[msh.p_t*msh.nNodes_per_elem:, :, t_idx], phi_y[msh.p_t*msh.nNodes_per_elem:, :, t_idx], gravity_source_x, gravity_source_y, traction_x, traction_y);
 

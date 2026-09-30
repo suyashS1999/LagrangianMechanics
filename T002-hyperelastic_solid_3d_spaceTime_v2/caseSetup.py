@@ -88,7 +88,7 @@ class cooksMembrane():
 		self.name = 'cooksMembrane';
 		self.X0 = [-1., 1.];
 		self.X1 = [-1., 1.];
-		self.T = 0.01;
+		self.T = 0.0025;
 		self.mapping_parms = ();
 		self.gravity_x = 0.;
 		self.gravity_y = 0.;
@@ -150,8 +150,7 @@ class cooksMembrane():
 
 	def traction_y_R_Func(self, yR, t, length):
 		mag = -20.;
-		dt = t[..., 1:] - t[..., :-1];
-		return np.ones_like(yR[..., :-1])*mag*length[..., :-1]*dt;
+		return np.ones_like(yR[..., :-1])*mag*length[..., :-1];
 
 class movingMesh():
 	def __init__(self, dt = 0.001):

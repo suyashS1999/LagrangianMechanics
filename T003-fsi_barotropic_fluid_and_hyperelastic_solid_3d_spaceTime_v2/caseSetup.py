@@ -102,7 +102,7 @@ class pistonTest():
 		self.name = 'pistonTest';
 		self.X0 = [0., 2.];
 		self.X1 = [0., 1.];
-		self.T = 5e-5;
+		self.T = 1e-4;
 		self.mapping_parms = ();
 		self.gravity_x = 0.;
 		self.gravity_y = 1.;

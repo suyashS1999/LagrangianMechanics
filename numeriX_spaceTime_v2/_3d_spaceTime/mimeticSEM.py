@@ -574,6 +574,10 @@ class SEM3DspaceTime():
 			I = np.einsum('Kixyt, Kjxyt, Kxyt, x, y, t -> Kij', f, g, metric, wx, wy, wt);
 		return I
 
+	def l2norm2(self, f, wx, wy, wt, metric):
+		N = np.einsum('Kxyt, Kxyt, x, y, t', f**2, metric, wx, wy, wt);
+		return N;
+
 	def massMatrix(self, basis_k, weight = None, inv = False, hiDOP = False):
 		if hiDOP:
 			xi, eta, tau = self.mesh.xi_hiDOP, self.mesh.eta_hiDOP, self.mesh.tau_hiDOP;

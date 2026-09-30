@@ -3,6 +3,7 @@ import numpy as np
 from numeriX_spaceTime_v2._3d_spaceTime.mesh import mesh3dspaceTimeTransfinite
 from numeriX_spaceTime_v2._3d_spaceTime.mimeticSEM import SEM3DspaceTime
 from numeriX_spaceTime_v2.solution import Solution
+from numeriX_spaceTime_v2.mimeticMachinery import CSRAssemblyCache
 import matplotlib.pyplot as plt
 plt.style.use('./pltStyle.mplstyle')
 import scipy.sparse as sp
@@ -37,6 +38,7 @@ class barotropicFuild3DSpaceTimeSolver():
 		self.iter_blend_factor = 0.3;
 		self.anderson_depth = 4;
 		self.anderson_reg = 0.;
+		self._sysCache = None;
 
 	def assembleTopologicalOperators(self, sem: SEM3DspaceTime):
 		E10xy = sem.E10_xy();
@@ -93,11 +95,7 @@ class barotropicFuild3DSpaceTimeSolver():
 		# The local block layout is identical for every element and every Newton
 		# iteration (only the numeric values inside M1inv_t/DP_x/DP_y change) - see
 		# self.idx_pi_x_st/idx_pi_y_st/idx_phi_x/idx_phi_y/idx_pi_x/idx_pi_y for the
-		# same six-way split. Building n_elems separate sp.bmat(...) blocks and then
-		# sp.block_diag(...) every iteration (the original approach) is by far the
-		# dominant cost here (scipy's general bmat/coo machinery has heavy per-call
-		# overhead); instead we assemble the whole block-diagonal system directly as
-		# one set of COO triplets.
+		# same six-way split.
 		A = p_t*nN;
 		B = p_t*nN;
 		C = (p_t + 1)*nN;
@@ -117,46 +115,93 @@ class barotropicFuild3DSpaceTimeSolver():
 		DP_x_all = DP_11_all - DP_22_all;
 		DP_y_all = DP_22_all - DP_11_all;
 
-		elem_offsets = np.arange(n_elems)*L;
+		# Only DP_x_all/DP_y_all vary between Newton iterations -- M1inv_t and
+		# every topological block (E10_t, tEgamma0_loc_t, Egamma0_loc_t,
+		# Egamma0_x, Egamma0_y) are fixed for the solver's lifetime, and so is
+		# the whole block layout's sparsity pattern (rows/cols below).
+		# Building n_elems separate sp.bmat(...) blocks + a fresh COO->CSR
+		# sort every Newton iteration (the original approach) is by far the
+		# dominant cost here; instead the sparsity pattern is assembled once
+		# into a CSRAssemblyCache (first call only) and every call after that
+		# just recomputes this small varying data vector and permutes it
+		# directly into a CSR matrix -- see CSRAssemblyCache in
+		# mimeticMachinery.py.
+		varying_data = np.concatenate((
+			DP_x_all.reshape(n_elems, -1).ravel(),
+			DP_y_all.reshape(n_elems, -1).ravel(),
+		));
 
-		def dense_block_triplets(row_off, col_off, row_size, col_size, data_K):
-			r, c = np.meshgrid(np.arange(row_size), np.arange(col_size), indexing = 'ij');
-			r = r.ravel(); c = c.ravel();
-			rows = (elem_offsets[:, np.newaxis] + row_off + r[np.newaxis, :]).ravel();
-			cols = (elem_offsets[:, np.newaxis] + col_off + c[np.newaxis, :]).ravel();
-			data = data_K.reshape(n_elems, -1).ravel();
-			return rows, cols, data;
+		if self._sysCache is None:
+			elem_offsets = np.arange(n_elems)*L;
 
-		def const_block_triplets(row_off, col_off, mat):
-			coo = mat.tocoo();
-			rows = (elem_offsets[:, np.newaxis] + row_off + coo.row[np.newaxis, :]).ravel();
-			cols = (elem_offsets[:, np.newaxis] + col_off + coo.col[np.newaxis, :]).ravel();
-			data = np.tile(coo.data, n_elems);
-			return rows, cols, data;
+			def dense_block_triplets(row_off, col_off, row_size, col_size, data_K):
+				r, c = np.meshgrid(np.arange(row_size), np.arange(col_size), indexing = 'ij');
+				r = r.ravel(); c = c.ravel();
+				rows = (elem_offsets[:, np.newaxis] + row_off + r[np.newaxis, :]).ravel();
+				cols = (elem_offsets[:, np.newaxis] + col_off + c[np.newaxis, :]).ravel();
+				data = data_K.reshape(n_elems, -1).ravel();
+				return rows, cols, data;
 
-		neg_E10_t = -E10_t;
-		E10_t_T = E10_t.T;
+			def const_block_triplets(row_off, col_off, mat):
+				coo = mat.tocoo();
+				rows = (elem_offsets[:, np.newaxis] + row_off + coo.row[np.newaxis, :]).ravel();
+				cols = (elem_offsets[:, np.newaxis] + col_off + coo.col[np.newaxis, :]).ravel();
+				data = np.tile(coo.data, n_elems);
+				return rows, cols, data;
 
-		parts = [
-			dense_block_triplets(off_A, off_A, A, A, M1inv_t),
-			const_block_triplets(off_A, off_C, neg_E10_t),
-			dense_block_triplets(off_B, off_B, B, B, M1inv_t),
-			const_block_triplets(off_B, off_D, neg_E10_t),
-			const_block_triplets(off_C, off_A, E10_t_T),
-			dense_block_triplets(off_C, off_D, C, D, DP_x_all),
-			const_block_triplets(off_C, off_E, tEgamma0_loc_t),
-			const_block_triplets(off_D, off_B, E10_t_T),
-			dense_block_triplets(off_D, off_C, D, C, DP_y_all),
-			const_block_triplets(off_D, off_F, tEgamma0_loc_t),
-			const_block_triplets(off_E, off_C, Egamma0_loc_t),
-			const_block_triplets(off_F, off_D, Egamma0_loc_t),
-		];
+			def const_block_triplets_global(row_off, col_off, mat):
+				# Same as const_block_triplets, but for operators (Egamma0_x/
+				# Egamma0_y and their transposes) that are already assembled
+				# over the full n_elems*L block-diagonal system rather than
+				# per-element, so no elem_offsets tiling applies.
+				coo = mat.tocoo();
+				return row_off + coo.row, col_off + coo.col, coo.data;
 
-		rows = np.concatenate([p[0] for p in parts]);
-		cols = np.concatenate([p[1] for p in parts]);
-		data = np.concatenate([p[2] for p in parts]);
+			neg_E10_t = -E10_t;
+			E10_t_T = E10_t.T;
 
-		global_sys = sp.csr_matrix((data, (rows, cols)), shape = (n_elems*L, n_elems*L));
+			const_parts = [
+				dense_block_triplets(off_A, off_A, A, A, M1inv_t),
+				const_block_triplets(off_A, off_C, neg_E10_t),
+				dense_block_triplets(off_B, off_B, B, B, M1inv_t),
+				const_block_triplets(off_B, off_D, neg_E10_t),
+				const_block_triplets(off_C, off_A, E10_t_T),
+				const_block_triplets(off_C, off_E, tEgamma0_loc_t),
+				const_block_triplets(off_D, off_B, E10_t_T),
+				const_block_triplets(off_D, off_F, tEgamma0_loc_t),
+				const_block_triplets(off_E, off_C, Egamma0_loc_t),
+				const_block_triplets(off_F, off_D, Egamma0_loc_t),
+			];
+			varying_parts_rowcol = [
+				dense_block_triplets(off_C, off_D, C, D, DP_x_all)[:2],
+				dense_block_triplets(off_D, off_C, D, C, DP_y_all)[:2],
+			];
+
+			self._const_prefix_data = np.concatenate([p[2] for p in const_parts]);
+			inner_shape = n_elems*L;
+			rows_list = [p[0] for p in const_parts] + [p[0] for p in varying_parts_rowcol];
+			cols_list = [p[1] for p in const_parts] + [p[1] for p in varying_parts_rowcol];
+
+			if Egamma0_x.shape[0] == 0:
+				self._egamma_suffix_data = np.zeros(0);
+				full_shape = (inner_shape, inner_shape);
+			else:
+				gx, gy = Egamma0_x.shape[0], Egamma0_y.shape[0];
+				full_shape = (inner_shape + gx + gy, inner_shape + gx + gy);
+				egamma_parts = [
+					const_block_triplets_global(0, inner_shape, Egamma0_x.T),
+					const_block_triplets_global(0, inner_shape + gx, Egamma0_y.T),
+					const_block_triplets_global(inner_shape, 0, Egamma0_x),
+					const_block_triplets_global(inner_shape + gx, 0, Egamma0_y),
+				];
+				rows_list += [p[0] for p in egamma_parts];
+				cols_list += [p[1] for p in egamma_parts];
+				self._egamma_suffix_data = np.concatenate([p[2] for p in egamma_parts]);
+
+			self._sysCache = CSRAssemblyCache(np.concatenate(rows_list), np.concatenate(cols_list), full_shape);
+
+		full_data = np.concatenate((self._const_prefix_data, varying_data, self._egamma_suffix_data));
+		sys = self._sysCache.assemble(full_data);
 
 		local_rhs = np.zeros((n_elems, L));
 		local_rhs[:, off_C:off_D] = pi_x.T + source_x.reshape(n_elems, -1) + traction_x.T;
@@ -166,15 +211,35 @@ class barotropicFuild3DSpaceTimeSolver():
 		global_rhs = local_rhs.flatten();
 
 		if Egamma0_x.shape[0] == 0:
-			return global_sys, global_rhs;
+			return sys, global_rhs;
 
-		sys = sp.bmat([[global_sys, Egamma0_x.T, Egamma0_y.T], \
-					[Egamma0_x, None, None], \
-					[Egamma0_y, None, None]], format = 'csr');
-		
 		F = np.concatenate((global_rhs, Bc_x, Bc_y));
 
 		return sys, F;
+
+	def computeConservation(self, sys, F, SOLN, solution, msh: mesh3dspaceTimeTransfinite, sem: SEM3DspaceTime, E10_t, psi_u, psi_v, psi_t_GLL):
+		main_block_size = (self.size_local_sys)*msh.N*msh.M;
+		f = F[:main_block_size].reshape(-1, msh.N*msh.M, order = 'F');
+
+		linear_momentum_x_error = np.sum(solution[self.idx_pi_x, :]) - np.sum(f[self.idx_phi_x, :]);
+		linear_momentum_y_error = np.sum(solution[self.idx_pi_y, :]) - np.sum(f[self.idx_phi_y, :]);
+
+		angular_momentum_error = np.sum(solution[self.idx_pi_x, :]*solution[self.idx_phi_y, :][msh.p_t*msh.nNodes_per_elem:, :] - solution[self.idx_pi_y, :]*solution[self.idx_phi_x, ...][msh.p_t*msh.nNodes_per_elem:, :]) + (-solution[self.idx_phi_y, :].flatten()@f[self.idx_phi_x, :].flatten() + solution[self.idx_phi_x, :].flatten()@f[self.idx_phi_y, :].flatten());
+
+		u_x = E10_t@solution[self.idx_phi_x, :];
+		u_y = E10_t@solution[self.idx_phi_y, :];
+		u_x_r_pointwise = sem.reconstruct(u_x, psi_t_GLL).reshape(self.N*self.M, -1, order = 'F').T;
+		u_y_r_pointwise = sem.reconstruct(u_y, psi_t_GLL).reshape(self.N*self.M, -1, order = 'F').T;
+
+		test_vec = np.zeros_like(solution);
+		test_vec[self.idx_phi_x, :] = u_x_r_pointwise;
+		test_vec[self.idx_phi_y, :] = u_y_r_pointwise;
+		TEST_VEC = np.zeros_like(SOLN);
+		TEST_VEC[:main_block_size] = test_vec.flatten();
+
+		energy_error = TEST_VEC@sys@SOLN - TEST_VEC@F;
+
+		return np.abs(linear_momentum_x_error), np.abs(linear_momentum_y_error), np.abs(angular_momentum_error), np.abs(energy_error);
 
 	def _anderson_accelerate(self, g_history, f_history):
 		q = len(f_history)
@@ -192,6 +257,60 @@ class barotropicFuild3DSpaceTimeSolver():
 		alpha = np.linalg.solve(K, rhs)[:q]
 		X = np.column_stack(g_history)
 		return X@alpha
+
+	def conservationError(self, soln, savePlots = False, savename = ''):
+		t = self.case_defObj.T*np.arange(self.Ndt);
+		fig = plt.figure(figsize = (9, 8));
+		ax0 = fig.add_subplot(511);
+		ax1 = fig.add_subplot(512);
+		ax2 = fig.add_subplot(513);
+		ax3 = fig.add_subplot(514);
+		ax4 = fig.add_subplot(515);
+		ax0.tick_params(axis = 'x', labelbottom = False);
+		ax1.tick_params(axis = 'x', labelbottom = False);
+		ax2.tick_params(axis = 'x', labelbottom = False);
+		ax3.tick_params(axis = 'x', labelbottom = False);
+		axs = [ax0, ax1, ax2, ax3, ax4];
+		ax4.set_xlabel(r'$t$');
+		ax0.plot(t, soln.conserved_qunatities['mass'], markersize = 0, color = 'C0', linewidth = 1., label = r'$\displaystyle \left| \int_{\Omega} \rho \: \mathrm{d} \Omega \right| $');
+		ax1.plot(t, soln.conserved_qunatities['linear_momentum_x'], markersize = 0, color = 'C1',linewidth = 1., label = r'$\displaystyle \left| \int_{\Omega} \pi_x \big|_{t^{n + 1}} - \pi_x \big|_{t^n} \: \mathrm{d} \Omega \right| $');
+		ax2.plot(t, soln.conserved_qunatities['linear_momentum_y'], markersize = 0, color = 'C3', linewidth = 1., label = r'$\displaystyle \left| \int_{\Omega} \pi_y \big|_{t^{n + 1}} - \pi_y \big|_{t^n} \: \mathrm{d} \Omega \right|$');
+		ax3.plot(t, soln.conserved_qunatities['angular_momentum'], markersize = 0, color = 'C4',linewidth = 1., label = r'$\displaystyle  \left| \int_{\Omega} \zeta \big|_{t^{n + 1}} - \zeta \big|_{t^n} \: \mathrm{d} \Omega \right|$');
+		ax4.plot(t, soln.conserved_qunatities['energy'], markersize = 0, color = 'C5',linewidth = 1., label = r'$\displaystyle \left| \int_{\Omega} (\mathcal{K} + \mathcal{W}) \big|_{t^{n + 1}} - (\mathcal{K} + \mathcal{W}) \big|_{t^{n}}  \: \mathrm{d} \Omega \right| $');
+		ax1.set_yscale('log');
+		ax2.set_yscale('log');
+		ax3.set_yscale('log');
+		ax4.set_yscale('log');
+		ax1.set_ylim([1e-18, 1e-14]);
+		ax2.set_ylim([1e-18, 1e-14]);
+		ax3.set_ylim([1e-16, 1e-12]);
+		ax4.set_ylim([1e-18, 1e-14]);
+		ax0.grid(True);
+		ax1.grid(True);
+		ax2.grid(True);
+		ax3.grid(True);
+		ax4.grid(True);
+		ax0.minorticks_on();
+		ax1.minorticks_on();
+		ax2.minorticks_on();
+		ax3.minorticks_on();
+		ax4.minorticks_on();
+		ax0.grid(True, which = 'minor', color = '#999999', linestyle = '-', alpha = 0.2);
+		ax1.grid(True, which = 'minor', color = '#999999', linestyle = '-', alpha = 0.2);
+		ax2.grid(True, which = 'minor', color = '#999999', linestyle = '-', alpha = 0.2);
+		ax3.grid(True, which = 'minor', color = '#999999', linestyle = '-', alpha = 0.2);
+		ax4.grid(True, which = 'minor', color = '#999999', linestyle = '-', alpha = 0.2);
+		handles, labels = [], [];
+		for ax in axs:
+			h, l = ax.get_legend_handles_labels();
+			handles += h;
+			labels += l;
+
+		# Global legend
+		ax0.legend(handles, labels, bbox_to_anchor = (0., 1.01, 1., .102), loc = 'lower left', ncol = 3, mode = 'expand', borderaxespad = 0., handletextpad = 0.5);
+		if (savePlots): fig.savefig('%s_consrvation_error.pdf'%(savename));
+		plt.show();
+		return 0;
 
 	def main(self, saveSoln = False, plotOn = True, savePlots = False):
 		msh = mesh3dspaceTimeTransfinite(self.X0, self.X1, self.T, self.N, self.M, self.p_xy, self.p_t, self.case_defObj.Phi, self.case_defObj.dPhi, self.case_defObj.mapping_parms, self.p_hiDOP);
@@ -217,9 +336,11 @@ class barotropicFuild3DSpaceTimeSolver():
 		# Get initial coniditons and mimetic metric dependent operators
 		psi0 = sem.k_formBasis(0, msh.xi_hiDOP, msh.eta_hiDOP, msh.tau_hiDOP);
 		psi_u, psi_v, psi_t = sem.k_formBasis(1, msh.xi_hiDOP, msh.eta_hiDOP, msh.tau_hiDOP);
+		_, _, psi_t_GLL = sem.k_formBasis(1, msh.xi, msh.eta, msh.tau);
 
 		phi_x0, phi_y0 = np.tile(msh.x[:, :, :, 0].reshape(msh.N*msh.M, -1, order = 'F').T, (msh.p_t + 1, 1)), np.tile(msh.y[:, :, :, 0].reshape(msh.N*msh.M, -1, order = 'F').T, (msh.p_t + 1, 1));
-		rho0 = self.case_defObj.rho0Func(sem.reconstruct(phi_x0, psi0), sem.reconstruct(phi_y0, psi0));
+		X0, Y0 = sem.reconstruct(phi_x0, psi0), sem.reconstruct(phi_y0, psi0);
+		rho0 = self.case_defObj.rho0Func(X0, Y0);
 		det_J0 = self.detJacobianCalc(E10xy, phi_x0, phi_y0, sem, psi_u, psi_v);
 
 		M1_t, M1inv_t = self.assembleMetricOperators(msh, sem, rho0);
@@ -235,17 +356,18 @@ class barotropicFuild3DSpaceTimeSolver():
 		gamma = self.case_defObj.gamma;
 		P_ambient = self.case_defObj.P_ambient - P_ref*rho0**gamma;
 
-		phi_x, phi_y = np.zeros(((msh.p_t + 1)*msh.nNodes_per_elem, msh.N*msh.M, Ndt + 1)), np.zeros(((msh.p_t + 1)*msh.nNodes_per_elem, msh.N*msh.M, Ndt + 1));
+		phi_x, phi_y = np.zeros(((msh.p_t + 1)*msh.nNodes_per_elem, msh.N*msh.M, self.Ndt + 1)), np.zeros(((msh.p_t + 1)*msh.nNodes_per_elem, msh.N*msh.M, self.Ndt + 1));
 		phi_x[:, :, 0] = phi_x0;
 		phi_y[:, :, 0] = phi_y0;
-		pi_x, pi_y = np.zeros(((msh.p_t + 1)*msh.nNodes_per_elem, msh.N*msh.M, Ndt + 1)), np.zeros(((msh.p_t + 1)*msh.nNodes_per_elem, msh.N*msh.M, Ndt + 1));
+		pi_x, pi_y = np.zeros(((msh.p_t + 1)*msh.nNodes_per_elem, msh.N*msh.M, self.Ndt + 1)), np.zeros(((msh.p_t + 1)*msh.nNodes_per_elem, msh.N*msh.M, self.Ndt + 1));
 		# pi_x[:msh.nNodes_per_elem, :, 0] = pi_x0[:msh.nNodes_per_elem, :];
 		# pi_y[:msh.nNodes_per_elem, :, 0] = pi_y0[:msh.nNodes_per_elem, :];
-		u_x, u_y = np.zeros(((msh.p_t)*msh.nNodes_per_elem, msh.N*msh.M, Ndt + 1)), np.zeros(((msh.p_t)*msh.nNodes_per_elem, msh.N*msh.M, Ndt + 1));
-		pressure_r = np.zeros((Ndt + 1, *det_J0.shape));
+		u_x, u_y = np.zeros(((msh.p_t)*msh.nNodes_per_elem, msh.N*msh.M, self.Ndt + 1)), np.zeros(((msh.p_t)*msh.nNodes_per_elem, msh.N*msh.M, self.Ndt + 1));
+		pressure_r = np.zeros((self.Ndt + 1, *det_J0.shape));
 		pressure_r[0, ...] = P_ref*(rho0/det_J0)**gamma;
-		rho_r = np.zeros((Ndt + 1, *det_J0.shape));
+		rho_r = np.zeros((self.Ndt + 1, *det_J0.shape));
 		rho_r[0, ...] = rho0/det_J0;
+		mass_error, linear_momentum_x_error, linear_momentum_y_error, angular_momentum_error, energy_error = np.zeros(self.Ndt), np.zeros(self.Ndt), np.zeros(self.Ndt), np.zeros(self.Ndt), np.zeros(self.Ndt);
 		main_block_size = (self.size_local_sys)*msh.N*msh.M;
 		SOLN = np.zeros(main_block_size + idx_gammas);
 
@@ -304,14 +426,25 @@ class barotropicFuild3DSpaceTimeSolver():
 
 			Bc_x = B_x@c_x;
 			Bc_y = B_y@c_y;
+			Tn = t_idx*self.T + msh.t_hiDOP;
+			source_x, source_y = self.computeSourceTerms(msh, sem, self.case_defObj.pi_x_sourceFunc(X0, Y0, Tn), self.case_defObj.pi_y_sourceFunc(X0, Y0, Tn), psi0);
 			while iteration < self.max_iter and resd > self.tol:
 				iteration += 1;
 				P_W = P_ref*((rho0/det_J0)**gamma) + P_ambient;
 
+				# pressureHodge(basis_l, basis_k, W) is exactly
+				# pressureHodge(basis_k, basis_l, W).T (same weight W, only the
+				# two basis arguments swap roles -- H[K,i,j] = sum_q
+				# basis_k[i,q] W[q] basis_l[j,q] is symmetric under
+				# (basis_k<->basis_l, i<->j)) -- verified numerically to
+				# machine precision. So H_yx never needs its own batched
+				# matmul; it's just H_xy's per-element transpose, halving the
+				# number of O(ni*nj*nq) Hodge contractions per Newton
+				# iteration.
 				H_xy = self.pressureHodge(psi_u, psi_v, P_W*msh.detJ_hiDOP*msh.J_hiDOP[:, -1, ...], msh.wx_hiDOP, msh.wy_hiDOP, msh.wt_hiDOP, opt_path = pressure_hodge_optimal_path);
-				H_yx = self.pressureHodge(psi_v, psi_u, P_W*msh.detJ_hiDOP*msh.J_hiDOP[:, -1, ...], msh.wx_hiDOP, msh.wy_hiDOP, msh.wt_hiDOP, opt_path = pressure_hodge_optimal_path);
+				H_yx = H_xy.transpose(0, 2, 1);
 
-				sys, rhs = self.assembleGlobalSysF(msh, M1inv_t, E10_t, E10xy, tEgamma0_loc_t, Egamma0_loc_t, Egamma0_x, Egamma0_y, Bc_x, Bc_y, H_xy, H_yx, pi_x[:, :, t_idx], pi_y[:, :, t_idx], phi_x[msh.p_t*msh.nNodes_per_elem:, :, t_idx], phi_y[msh.p_t*msh.nNodes_per_elem:, :, t_idx], gravity_source_x, gravity_source_y, traction_x, traction_y);
+				sys, rhs = self.assembleGlobalSysF(msh, M1inv_t, E10_t, E10xy, tEgamma0_loc_t, Egamma0_loc_t, Egamma0_x, Egamma0_y, Bc_x, Bc_y, H_xy, H_yx, pi_x[:, :, t_idx], pi_y[:, :, t_idx], phi_x[msh.p_t*msh.nNodes_per_elem:, :, t_idx], phi_y[msh.p_t*msh.nNodes_per_elem:, :, t_idx], gravity_source_x - source_x, gravity_source_y - source_y, traction_x, traction_y);
 
 				SOLN_candidate = la.spsolve(sys, rhs)
 				anderson_g.append(SOLN_candidate)
@@ -349,7 +482,28 @@ class barotropicFuild3DSpaceTimeSolver():
 			u_y[:, :, t_idx + 1] = E10_t@phi_y[:, :, t_idx + 1];
 			pressure_r[t_idx + 1, ...] = P_ref*((rho0/det_J_new)**gamma);
 			rho_r[t_idx + 1, ...] = rho0/det_J_new;
-
+			mass_error[t_idx] = (np.einsum('Kxyt, x, y, t ->', rho_r[t_idx + 1, ...]*det_J0*msh.detJ_hiDOP*msh.J_hiDOP[:, -1, ...], msh.wx_hiDOP, msh.wy_hiDOP, msh.wt_hiDOP));
+			linear_momentum_x_error[t_idx], linear_momentum_y_error[t_idx], angular_momentum_error[t_idx], energy_error[t_idx] = self.computeConservation(sys, rhs, SOLN, solution, msh, sem, E10_t, psi_u, psi_v, psi_t_GLL);
+			if hasattr(self.case_defObj, 'phi_x_exactFunc'):
+				if t_idx == 0:
+					soln.errors['phi_H1_st_error'] = 0;
+				phi_x_r, phi_y_r = sem.reconstruct(phi_x[:, :, t_idx + 1], psi0), sem.reconstruct(phi_y[:, :, t_idx + 1], psi0);
+				u_x_r, u_y_r = sem.reconstruct(u_x[:, :, t_idx + 1], psi_t), sem.reconstruct(u_y[:, :, t_idx + 1], psi_t);
+				D_phi_x = E10xy@phi_x[:, :, t_idx + 1];
+				D_phi_y = E10xy@phi_y[:, :, t_idx + 1];
+		
+				gradx_phi_x_r = sem.reconstruct(D_phi_x, psi_u);
+				grady_phi_x_r = sem.reconstruct(D_phi_x, psi_v);
+				gradx_phi_y_r = sem.reconstruct(D_phi_y, psi_u);
+				grady_phi_y_r = sem.reconstruct(D_phi_y, psi_v);
+				soln.errors['phi_H1_st_error'] += sem.l2norm2(phi_x_r - self.case_defObj.phi_x_exactFunc(X0, Y0, Tn), msh.wx_hiDOP, msh.wy_hiDOP, msh.wt_hiDOP, msh.detJ_hiDOP*msh.J_hiDOP[:, -1, ...]) + \
+												  sem.l2norm2(phi_y_r - self.case_defObj.phi_y_exactFunc(X0, Y0, Tn), msh.wx_hiDOP, msh.wy_hiDOP, msh.wt_hiDOP, msh.detJ_hiDOP*msh.J_hiDOP[:, -1, ...]) + \
+												  sem.l2norm2(u_x_r - self.case_defObj.u_x_exactFunc(X0, Y0, Tn), msh.wx_hiDOP, msh.wy_hiDOP, msh.wt_hiDOP, msh.detJ_hiDOP*msh.J_hiDOP[:, -1, ...]) + \
+												  sem.l2norm2(u_y_r - self.case_defObj.u_y_exactFunc(X0, Y0, Tn), msh.wx_hiDOP, msh.wy_hiDOP, msh.wt_hiDOP, msh.detJ_hiDOP*msh.J_hiDOP[:, -1, ...]) + \
+												  sem.l2norm2(gradx_phi_x_r - self.case_defObj.gradx_phi_x_exactFunc(X0, Y0, Tn), msh.wx_hiDOP, msh.wy_hiDOP, msh.wt_hiDOP, msh.detJ_hiDOP*msh.J_hiDOP[:, -1, ...]) + \
+												  sem.l2norm2(grady_phi_x_r - self.case_defObj.grady_phi_x_exactFunc(X0, Y0, Tn), msh.wx_hiDOP, msh.wy_hiDOP, msh.wt_hiDOP, msh.detJ_hiDOP*msh.J_hiDOP[:, -1, ...]) + \
+												  sem.l2norm2(gradx_phi_y_r - self.case_defObj.gradx_phi_y_exactFunc(X0, Y0, Tn), msh.wx_hiDOP, msh.wy_hiDOP, msh.wt_hiDOP, msh.detJ_hiDOP*msh.J_hiDOP[:, -1, ...]) + \
+												  sem.l2norm2(grady_phi_y_r - self.case_defObj.grady_phi_y_exactFunc(X0, Y0, Tn), msh.wx_hiDOP, msh.wy_hiDOP, msh.wt_hiDOP, msh.detJ_hiDOP*msh.J_hiDOP[:, -1, ...]);
 		print('\n');
 
 		soln.twoForms['pi_x'] = pi_x;
@@ -360,6 +514,13 @@ class barotropicFuild3DSpaceTimeSolver():
 		soln.oneForms['u_y'] = u_y;
 		soln.zeroForms_r['pressure'] = pressure_r;
 		soln.zeroForms_r['rho'] = rho_r;
+		soln.conserved_qunatities['mass'] = mass_error;
+		soln.conserved_qunatities['linear_momentum_x'] = linear_momentum_x_error;
+		soln.conserved_qunatities['linear_momentum_y'] = linear_momentum_y_error;
+		soln.conserved_qunatities['angular_momentum'] = angular_momentum_error;
+		soln.conserved_qunatities['energy'] = energy_error;
+		if hasattr(self.case_defObj, 'phi_x_exactFunc'): soln.errors['phi_H1_st_error'] = soln.errors['phi_H1_st_error']**0.5;
+		
 
 		if saveSoln:
 			with open('%s/soln_fluid_%s_%ix%ix%i_dt%0.5f_p_xy%i_p_t%i_p_hiDOP%i.pkl'%(self.saveDir, self.case_defObj.name, self.N, self.M, self.Ndt, self.T, self.p_xy, self.p_t, self.p_hiDOP), 'wb') as solnFile:
@@ -367,14 +528,18 @@ class barotropicFuild3DSpaceTimeSolver():
 				solnFile.close();
 		
 		if plotOn:
-			self.postPlot(soln, savePlots = savePlots);
+			# self.postPlot(soln, savePlots = savePlots, conservation_error = True);
+			self.animateFancyFlowmap(soln, msh, sem);
 		return soln;
-	
-	def postPlot(self, soln: Solution, savePlots = False, skip_frames = 1):
+
+	def postPlot(self, soln: Solution, savePlots = False, skip_frames = 1, conservation_error = False):
 		msh = soln.mesh;
 		sem = SEM3DspaceTime(msh);
 		psi0 = sem.k_formBasis(0, msh.xi_hiDOP, msh.eta_hiDOP, msh.tau_hiDOP);
 		_, _, psi_t = sem.k_formBasis(1, msh.xi_hiDOP, msh.eta_hiDOP, msh.tau_hiDOP);
+
+		if conservation_error:
+			self.conservationError(soln, savePlots = savePlots, savename = '%s/%s_%ix%ix%i_dt%0.5f_p_xy%i_p_t%i_p_hiDOP%i.pdf'%(self.figAnimSaveDir, self.case_defObj.name, self.N, self.M, self.Ndt, self.T, self.p_xy, self.p_t, self.p_hiDOP));
 
 		phi_x_r = sem.reconstruct(soln.zeroForms['phi_x'][..., ::skip_frames], psi0);
 		phi_y_r = sem.reconstruct(soln.zeroForms['phi_y'][..., ::skip_frames], psi0);
@@ -493,24 +658,157 @@ class barotropicFuild3DSpaceTimeSolver():
 		# Create animation
 		print("Creating flowmap animation...")
 		anim = FuncAnimation(fig, update_frame, frames = phi_x_r.shape[0], interval = 50, repeat = True);
-		anim.save('%s/%s_%ix%ix%i_dt%0.5f_p_xy%i_p_t%i_p_hiDOP%i.mp4'%(self.figAnimSaveDir, self.case_defObj.name, self.N, self.M, self.Ndt, self.T, self.p_xy, self.p_t, self.p_hiDOP), fps = 40, dpi = 300, writer = 'ffmpeg');
+		anim.save('%s/New_%s_%ix%ix%i_dt%0.5f_p_xy%i_p_t%i_p_hiDOP%i.mp4'%(self.figAnimSaveDir, self.case_defObj.name, self.N, self.M, self.Ndt, self.T, self.p_xy, self.p_t, self.p_hiDOP), fps = 40, dpi = 300, writer = 'ffmpeg');
 
 		plt.show()
 
+	def animateFancyFlowmap(self, soln, msh: mesh3dspaceTimeTransfinite, sem: SEM3DspaceTime, skip_frames = 10):
+		phi_x = soln.zeroForms['phi_x'][..., ::skip_frames];
+		phi_y = soln.zeroForms['phi_y'][..., ::skip_frames];
+		u_x = soln.oneForms['u_x'][..., ::skip_frames];
+		u_y = soln.oneForms['u_y'][..., ::skip_frames];
+		pressure_r = soln.zeroForms_r['pressure'][::skip_frames, ...];
+		rho_r = soln.zeroForms_r['rho'][::skip_frames, ...];
+
+		del soln;
+
+		# E10xy = sem_fluid.E10_xy();
+		# E10_t = sem_fluid.E10_t();
+		psi0 = sem.k_formBasis(0, msh.xi_hiDOP, msh.eta_hiDOP, msh.tau_hiDOP);
+		psi_u, psi_v, psi_t = sem.k_formBasis(1, msh.xi_hiDOP, msh.eta_hiDOP, msh.tau_hiDOP);
+
+		phi_x_r = sem.reconstruct(phi_x, psi0);
+		phi_y_r = sem.reconstruct(phi_y, psi0);
+		u_x_r = sem.reconstruct(u_x, psi_t);
+		u_y_r = sem.reconstruct(u_y, psi_t);
+
+		x_max = max(np.max(phi_x_r), np.max(phi_x_r));
+		x_min = min(np.min(phi_x_r), np.min(phi_x_r));
+		y_max = max(np.max(phi_y_r), np.max(phi_y_r));
+		y_min = min(np.min(phi_y_r), np.min(phi_y_r));
+
+		def get_curr_frame(t_idx):
+			x_curr = phi_x_r[t_idx, :, :, :, -1];
+			y_curr = phi_y_r[t_idx, :, :, :, -1];
+			u_x_curr = u_x_r[t_idx, :, :, :, -1];
+			u_y_curr = u_y_r[t_idx, :, :, :, -1];
+			rho_curr = rho_r[t_idx, :, :, :, -1];
+
+			return x_curr, y_curr, u_x_curr, u_y_curr, rho_curr;
+
+		# ============================================================================
+		# Animation of the Flowmap
+		# ============================================================================
+		from matplotlib.animation import FuncAnimation
+
+		fig = plt.figure();
+		# pltStyle.mplstyle sets figure.autolayout = True, which re-runs tight_layout() on every
+		# draw; with colorbars present that re-solves their spacing every frame and causes the
+		# axes to jitter. Disable it here so the layout is only computed once, below.
+		fig.set_layout_engine(None);
+		ax = fig.add_subplot(111);
+
+		ax.set_xlim(x_min - 0.05, x_max + 0.05);
+		ax.set_ylim(y_min - 0.05, y_max + 0.05);
+		ax.set_aspect('equal');
+		ax.set_xlabel(r'$x$');
+		ax.set_ylabel(r'$y$');
+
+		# Time text
+		time_text_obj = fig.text(0.25, 0.02, '', ha = 'center', fontsize = 10);
+
+		skip_mark = (msh.p_hiDOP//msh.p_xy);
+
+		def make_mesh_lines(x, y):
+			"""Create one Line2D per mesh row/column so they can be updated in place later."""
+			lines = [];
+			for i in range(x.shape[0]):
+				for x_row, y_row in zip(x[i, ::skip_mark, :], y[i, ::skip_mark, :]):
+					line, = ax.plot(x_row, y_row, 'k-', linewidth = 0.4, alpha = 0.9);
+					lines.append(line);
+				for x_row, y_row in zip(x[i, :, ::skip_mark].T, y[i, :, ::skip_mark].T):
+					line, = ax.plot(x_row, y_row, 'k-', linewidth = 0.4, alpha = 0.9);
+					lines.append(line);
+			return lines;
+
+		def update_mesh_lines(lines, x, y):
+			idx = 0;
+			for i in range(x.shape[0]):
+				for x_row, y_row in zip(x[i, ::skip_mark, :], y[i, ::skip_mark, :]):
+					lines[idx].set_data(x_row, y_row);
+					idx += 1;
+				for x_row, y_row in zip(x[i, :, ::skip_mark].T, y[i, :, ::skip_mark].T):
+					lines[idx].set_data(x_row, y_row);
+					idx += 1;
+
+		x_curr, y_curr, u_x_curr, u_y_curr, rho_curr = get_curr_frame(0);
+		lines = make_mesh_lines(x_curr, y_curr);
+		cax1 = ax.scatter(x_curr[:, ::skip_mark, ::skip_mark], y_curr[:, ::skip_mark, ::skip_mark], s = 4, marker = 'd', c = rho_curr[:, ::skip_mark, ::skip_mark], cmap = 'seismic', edgecolor = None, alpha = 1.0, vmin = 1, vmax = 5);
+
+		# Carve the colorbar axes directly out of ax's own box (via the divider) so they are
+		# always exactly as tall/wide as the main axes and sit flush against it, regardless of
+		# how the equal-aspect box is resized.
+		from mpl_toolkits.axes_grid1 import make_axes_locatable
+		divider = make_axes_locatable(ax);
+		cbar_ax_right = divider.append_axes('right', size = '5%', pad = 0.08);
+
+		cbar1 = fig.colorbar(cax1, cax = cbar_ax_right, extend = 'both', orientation = 'vertical');
+		cbar1.set_label(r'$\rho$', rotation = 0);
+
+		fig.tight_layout();
+
+
+		def update_frame(frame):
+			"""Update animation frame."""
+			t_idx = frame
+
+			# Get current and reference positions
+			x_curr, y_curr, u_x_curr, u_y_curr, pressure_curr = get_curr_frame(t_idx);
+
+			update_mesh_lines(lines, x_curr, y_curr);
+
+			cax1.set_offsets(np.column_stack([x_curr[:, ::skip_mark, ::skip_mark].ravel(), y_curr[:, ::skip_mark, ::skip_mark].ravel()]));
+			cax1.set_array(pressure_curr[:, ::skip_mark, ::skip_mark].ravel());
+
+			# print(t_idx);
+
+			# Update time text
+			current_time = t_idx*self.T*skip_frames;
+			time_text_obj.set_text(r'$t = {:.2f} s$'.format(current_time));
+
+			return (*lines, cax1, time_text_obj);
+
+		# Create animation
+		print("Creating flowmap animation...")
+		anim = FuncAnimation(fig, update_frame, frames = phi_x.shape[-1], interval = 50, repeat = True);
+		# anim.save('%s/fancy_%s_%ix%ix%i_dt%0.5f_p_xy%i_p_t%i_p_hiDOP%i.mp4'%(self.figAnimSaveDir, self.case_defObj.name, self.N, self.M, self.Ndt, self.T, self.p_xy, self.p_t, self.p_hiDOP), fps = 24, dpi = 300, writer = 'ffmpeg');
+
+		plt.show();
+
 if __name__ == '__main__':
 	# Number of elements
-	N = 5;
-	M = 5;
-	Ndt = 700;
+	N = 3;
+	M = 3;
+	Ndt = 30;
 	# Polynomial degree
-	p_xy = 3;
-	p_t = 1;
+	p_xy = 2;
+	p_t = 2;
 	k = 4;
-	case_defObj = caseSetup.osciallting_square_bubble();
+	case_defObj = caseSetup.mms(dt = 1/(Ndt));
 	solver = barotropicFuild3DSpaceTimeSolver(N, M, Ndt, p_xy, p_t, k, case_defObj);
 	st = time.time();
-	solver.main(saveSoln = 0, plotOn = 1);
+	solver.main(saveSoln = 1, plotOn = 1);
 	print('Total time taken: %0.4f seconds'%(time.time() - st));
+
+	# import sys
+
+	# sys.modules["numpy._core"] = np.core
+	# sys.modules["numpy._core.numeric"] = np.core.numeric
+
+	# soln = pickle.load(open('%s/soln_fluid_%s_%ix%ix%i_dt%0.5f_p_xy%i_p_t%i_p_hiDOP%i.pkl'%(solver.saveDir, solver.case_defObj.name, solver.N, solver.M, solver.Ndt, solver.T, solver.p_xy, solver.p_t, solver.p_hiDOP), 'rb'));
+	# msh = soln.mesh;
+	# sem = soln.sem;
+	# solver.animateFancyFlowmap(soln, msh, sem, skip_frames = 10);
 
 	# soln = pickle.load(open('%s/soln_fluid_%s_%ix%ix%i_dt%0.5f_p_xy%i_p_t%i_p_hiDOP%i.pkl'%(solver.saveDir, solver.case_defObj.name, solver.N, solver.M, solver.Ndt, solver.T, solver.p_xy, solver.p_t, solver.p_hiDOP), 'rb'));
 	# solver.postPlot(soln, savePlots = False);

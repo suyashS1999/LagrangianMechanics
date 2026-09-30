@@ -112,4 +112,37 @@ class sparseLinAlgTools():
 				result[:, j] = future.result();
 		return result;
 
+class CSRAssemblyCache():
+	'''
+	Caches the fixed sparsity pattern of a CSR matrix assembled from COO
+	triplets (rows, cols) whose positions never change across repeated calls
+	-- only the `data` values do (e.g. a Newton loop reassembling the same
+	block-diagonal system every iteration). Building `sp.csr_matrix((data,
+	(rows, cols)))` from scratch each time re-sorts/coalesces the triplets on
+	every call even though that sort is identical every time; here it is done
+	exactly once (in __init__), and every subsequent .assemble(data) call is a
+	single fancy-index permutation plus a direct (data, indices, indptr) CSR
+	construction -- no sort, no coalesce.
+
+	Requires that (rows, cols) contain no duplicate coordinate pairs: COO->CSR
+	conversion sums duplicates, so a cached permutation would silently
+	corrupt the result if two triplets landed on the same (row, col) -- this
+	is checked once at construction time (nnz mismatch) rather than assumed.
+	'''
+	def __init__(self, rows, cols, shape):
+		rows = np.asarray(rows);
+		cols = np.asarray(cols);
+		nnz = rows.shape[0];
+		tagged = sp.coo_matrix((np.arange(nnz), (rows, cols)), shape = shape).tocsr();
+		if tagged.nnz != nnz:
+			raise ValueError('CSRAssemblyCache: rows/cols contain duplicate (row, col) pairs -- the permutation shortcut is invalid here (some entries would need summing, not placing).');
+		self.perm = tagged.data;
+		self.indices = tagged.indices;
+		self.indptr = tagged.indptr;
+		self.shape = shape;
+
+	def assemble(self, data):
+		data = np.asarray(data);
+		return sp.csr_matrix((data[self.perm], self.indices, self.indptr), shape = self.shape);
+
 
