@@ -70,13 +70,13 @@ for i, p in enumerate(degrees):
 		slope, _ = np.polyfit(np.log10(1/h_p[:n_fit]), np.log10(e_p[:n_fit]), 1);
 		annotation.slope_marker((1/h_p[4]*1.05, e_p[4]), (round(slope, 0), 1), ax = ax, invert = False);
 		
-ax.set_xlabel(r'$\frac{1}{(h_x h_y h_t)^{1/3}}$');
-ax.set_ylabel(r'$\lVert \underline{\varphi} - \underline{\varphi}_{exact} \rVert_{H^1(\Omega \times \mathcal{T})}$');
+ax.set_xlabel(r'$\displaystyle \frac{1}{(h_x h_y h_t)^{1/3}}$');
+ax.set_ylabel(r'$\lVert {\varphi} - {\varphi}_{exact} \rVert_{H^1(\Omega \times \mathcal{T})}$');
 ax.grid(True);
 ax.minorticks_on();
 ax.grid(True, which = 'minor', color = '#999999', linestyle = '-', alpha = 0.2);
 ax.tick_params(axis = 'both', which = 'minor', labelsize = 10);
 ax.legend(bbox_to_anchor = (0., 1.01, 1., .102), loc = 'lower left',
 					ncol = 4, mode = 'expand', borderaxespad = 0.);
-
+fig.savefig('./T001-barotropic_fluid_3d_spaceTime_v2/data/mms/convergence.pdf')
 plt.show();

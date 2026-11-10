@@ -572,6 +572,130 @@ class mms():
 		omega = self.omega;
 		return 2*pi*A*(1 - np.cos(2*omega*t))*np.sin(pi*X)**2*np.sin(pi*Y)*np.cos(pi*Y) + 1;
 
+class mms_poly():
+	def __init__(self, dt):
+		self.name = 'mms_poly';
+		self.X0 = [0., 1.];
+		self.X1 = [0., 1.];
+		self.T = dt;
+		self.mapping_parms = (0.,);
+		self.gravity_x = 0.;
+		self.gravity_y = 0.;
+		self.P_ref = 1.0;
+		self.P_ambient = 0.0;
+		self.gamma = 2.;
+		self.A = 0.05;
+		self.omega = 2*np.pi;
+		self.BC_L_x = 'natural';
+		self.BC_R_x = 'natural';
+		self.BC_B_x = 'natural';
+		self.BC_T_x = 'natural';
+		self.BC_L_y = 'natural';
+		self.BC_R_y = 'natural';
+		self.BC_B_y = 'natural';
+		self.BC_T_y = 'natural';
+
+	def Phi(self,xi, eta, tau, X0, X1, T, Kx, Ky, c, i, j):
+		q = T*(1 + tau)/2;
+		r = X0[0] + ((X0[1] - X0[0])/Kx)*(i + (xi + 1)/2);
+		s = X1[0] + ((X1[1] - X1[0])/Ky)*(j + (eta + 1)/2);
+		x = r + 0.5*c*np.sin(2*np.pi*r)*np.sin(2*np.pi*s);
+		y = s - 0.5*c*np.sin(2*np.pi*r)*np.sin(2*np.pi*s);
+		t = q;
+		return x, y, t;
+
+	def dPhi(self, xi, eta, tau, X0, X1, T, Kx, Ky, c, i, j):
+		q = T*(1 + tau)/2;
+		r = X0[0] + ((X0[1] - X0[0])/Kx)*(i + (xi + 1)/2);
+		s = X1[0] + ((X1[1] - X1[0])/Ky)*(j + (eta + 1)/2);
+		dx_xi = ((X0[1] - X0[0])/Kx)/2*(1 + 0.5*c*2*np.pi*np.cos(2*np.pi*r)*np.sin(2*np.pi*s));
+		dx_eta = ((X1[1] - X1[0])/Ky)/2*(0.5*c*2*np.pi*np.sin(2*np.pi*r)*np.cos(2*np.pi*s));
+		dy_xi = ((X0[1] - X0[0])/Kx)/2*(-0.5*c*2*np.pi*np.cos(2*np.pi*r)*np.sin(2*np.pi*s));
+		dy_eta = ((X1[1] - X1[0])/Ky)/2*(1 - 0.5*c*2*np.pi*np.sin(2*np.pi*r)*np.cos(2*np.pi*s));
+		dt_tau = T/2*(q**0);
+		return dx_xi, dx_eta, dy_xi, dy_eta, dt_tau;
+
+	def rho0Func(self, x, y):
+		return np.ones_like(x);
+
+	def pi_x0Func(self, x, y):
+		return np.zeros_like(x);
+
+	def pi_y0Func(self, x, y):
+		return np.zeros_like(x);
+
+	def pi_x_sourceFunc(self, X, Y, t):
+		A = self.A;
+		pi = np.pi;
+		omega = self.omega;
+		# return -A*omega**2*np.sin(omega*t);
+		# Poly bubble
+		return A*(2097152*A*X**2*Y**2*(X - 1)*(2*X - 1)*(Y - 1)**2*(6*X**3*Y**2*np.sin(omega*t)**2 - 6*X**3*Y*np.sin(omega*t)**2 + X**3*np.sin(omega*t)**2 - 4*X**2*Y**3*np.cos(omega*t) + 4*X**2*Y**3 - 12*X**2*Y**2*np.sin(omega*t)**2 + 6*X**2*Y**2*np.cos(omega*t) - 6*X**2*Y**2 + 12*X**2*Y*np.sin(omega*t)**2 - 2*X**2*Y*np.cos(omega*t) + 2*X**2*Y - 2*X**2*np.sin(omega*t)**2 + 6*X*Y**3*np.cos(omega*t) - 6*X*Y**3 + 6*X*Y**2*np.sin(omega*t)**2 - 9*X*Y**2*np.cos(omega*t) + 9*X*Y**2 - 6*X*Y*np.sin(omega*t)**2 + 3*X*Y*np.cos(omega*t) - 3*X*Y + X*np.sin(omega*t)**2 - 2*Y**3*np.cos(omega*t) + 2*Y**3 + 3*Y**2*np.cos(omega*t) - 3*Y**2 - Y*np.cos(omega*t) + Y)*np.sin(omega*t)**2 - 1024*Y*(512*A*X**2*Y**2*(X - 1)**2*(Y - 1)*(np.cos(2*omega*t) - 1) + 512*A*X**2*Y*(X - 1)**2*(Y - 1)**2*(np.cos(2*omega*t) - 1) - 1)*(-16*X**3*Y**2*np.sin(omega*t)**2 + 24*X**3*Y*np.sin(omega*t)**2 - 8*X**3*np.sin(omega*t)**2 + 6*X**2*Y**3*np.cos(omega*t) - 6*X**2*Y**3 + 24*X**2*Y**2*np.sin(omega*t)**2 - 12*X**2*Y**2*np.cos(omega*t) + 12*X**2*Y**2 - 36*X**2*Y*np.sin(omega*t)**2 + 6*X**2*Y*np.cos(omega*t) - 6*X**2*Y + 12*X**2*np.sin(omega*t)**2 - 6*X*Y**3*np.cos(omega*t) + 6*X*Y**3 - 8*X*Y**2*np.sin(omega*t)**2 + 12*X*Y**2*np.cos(omega*t) - 12*X*Y**2 + 12*X*Y*np.sin(omega*t)**2 - 6*X*Y*np.cos(omega*t) + 6*X*Y - 4*X*np.sin(omega*t)**2 + Y**3*np.cos(omega*t) - Y**3 - 2*Y**2*np.cos(omega*t) + 2*Y**2 + Y*np.cos(omega*t) - Y) + omega**2*(256*X**2*Y**2*(X - 1)**2*(Y - 1)**2 + 1)*(2048*A*X**4*Y**3*np.sin(omega*t)**2 - 3072*A*X**4*Y**2*np.sin(omega*t)**2 + 1024*A*X**4*Y*np.sin(omega*t)**2 - 1024*A*X**3*Y**4*np.cos(omega*t) + 1024*A*X**3*Y**4 - 4096*A*X**3*Y**3*np.sin(omega*t)**2 + 2048*A*X**3*Y**3*np.cos(omega*t) - 2048*A*X**3*Y**3 + 6144*A*X**3*Y**2*np.sin(omega*t)**2 - 1024*A*X**3*Y**2*np.cos(omega*t) + 1024*A*X**3*Y**2 - 2048*A*X**3*Y*np.sin(omega*t)**2 + 1536*A*X**2*Y**4*np.cos(omega*t) - 1536*A*X**2*Y**4 + 2048*A*X**2*Y**3*np.sin(omega*t)**2 - 3072*A*X**2*Y**3*np.cos(omega*t) + 3072*A*X**2*Y**3 - 3072*A*X**2*Y**2*np.sin(omega*t)**2 + 1536*A*X**2*Y**2*np.cos(omega*t) - 1536*A*X**2*Y**2 + 1024*A*X**2*Y*np.sin(omega*t)**2 - 512*A*X*Y**4*np.cos(omega*t) + 512*A*X*Y**4 + 1024*A*X*Y**3*np.cos(omega*t) - 1024*A*X*Y**3 - 512*A*X*Y**2*np.cos(omega*t) + 512*A*X*Y**2 + 1)**3*np.cos(omega*t))/(2048*A*X**4*Y**3*np.sin(omega*t)**2 - 3072*A*X**4*Y**2*np.sin(omega*t)**2 + 1024*A*X**4*Y*np.sin(omega*t)**2 - 1024*A*X**3*Y**4*np.cos(omega*t) + 1024*A*X**3*Y**4 - 4096*A*X**3*Y**3*np.sin(omega*t)**2 + 2048*A*X**3*Y**3*np.cos(omega*t) - 2048*A*X**3*Y**3 + 6144*A*X**3*Y**2*np.sin(omega*t)**2 - 1024*A*X**3*Y**2*np.cos(omega*t) + 1024*A*X**3*Y**2 - 2048*A*X**3*Y*np.sin(omega*t)**2 + 1536*A*X**2*Y**4*np.cos(omega*t) - 1536*A*X**2*Y**4 + 2048*A*X**2*Y**3*np.sin(omega*t)**2 - 3072*A*X**2*Y**3*np.cos(omega*t) + 3072*A*X**2*Y**3 - 3072*A*X**2*Y**2*np.sin(omega*t)**2 + 1536*A*X**2*Y**2*np.cos(omega*t) - 1536*A*X**2*Y**2 + 1024*A*X**2*Y*np.sin(omega*t)**2 - 512*A*X*Y**4*np.cos(omega*t) + 512*A*X*Y**4 + 1024*A*X*Y**3*np.cos(omega*t) - 1024*A*X*Y**3 - 512*A*X*Y**2*np.cos(omega*t) + 512*A*X*Y**2 + 1)**3;
+		# Asymmetric bubble 
+		# return A*(16*pi**3*A*(np.cos(2*omega*t) - 1)*(48*pi*A*np.sin(pi*X)**2*np.sin(pi*Y)**6*np.sin(omega*t)**2*np.cos(pi*X)*np.cos(omega*t) - 48*pi*A*np.sin(pi*X)**2*np.sin(pi*Y)**6*np.sin(omega*t)**2*np.cos(pi*X) - 40*pi*A*np.sin(pi*X)**2*np.sin(pi*Y)**4*np.sin(omega*t)**2*np.cos(pi*X)*np.cos(omega*t) + 40*pi*A*np.sin(pi*X)**2*np.sin(pi*Y)**4*np.sin(omega*t)**2*np.cos(pi*X) - 32*np.sin(pi*X)*np.sin(pi*Y)**4*np.sin(omega*t)**2 + 32*np.sin(pi*X)*np.sin(pi*Y)**2*np.sin(omega*t)**2 - 4*np.sin(pi*X)*np.sin(omega*t)**2 + np.sin(pi*Y)*np.cos(pi*X)*np.cos(pi*Y)*np.cos(omega*t) - np.sin(pi*Y)*np.cos(pi*X)*np.cos(pi*Y))*np.sin(pi*X)**2*np.sin(2*pi*Y)**2*np.cos(pi*X) + omega**2*(np.sin(pi*X)**2*np.sin(pi*Y)**2 + 1)*(32*pi**2*A**2*np.sin(pi*X)**3*np.sin(pi*Y)**5*np.sin(omega*t)**2*np.cos(pi*X)*np.cos(pi*Y)*np.cos(omega*t) - 32*pi**2*A**2*np.sin(pi*X)**3*np.sin(pi*Y)**5*np.sin(omega*t)**2*np.cos(pi*X)*np.cos(pi*Y) - 32*pi*A*np.sin(pi*X)**2*np.sin(pi*Y)**3*np.sin(omega*t)**2*np.cos(pi*Y) + 16*pi*A*np.sin(pi*X)**2*np.sin(pi*Y)*np.sin(omega*t)**2*np.cos(pi*Y) - 2*pi*A*np.sin(pi*X)*np.sin(pi*Y)**2*np.cos(pi*X)*np.cos(omega*t) + 2*pi*A*np.sin(pi*X)*np.sin(pi*Y)**2*np.cos(pi*X) + 1)**3*np.cos(omega*t) - 4*pi**2*(4*pi*A*(np.cos(2*omega*t) - 1)*np.sin(pi*X)**2*np.sin(2*pi*Y)*np.cos(2*pi*Y) - 1)*(64*pi*A*np.sin(pi*X)**4*np.sin(pi*Y)**4*np.sin(omega*t)**2*np.cos(pi*Y)*np.cos(omega*t) - 64*pi*A*np.sin(pi*X)**4*np.sin(pi*Y)**4*np.sin(omega*t)**2*np.cos(pi*Y) - 48*pi*A*np.sin(pi*X)**2*np.sin(pi*Y)**4*np.sin(omega*t)**2*np.cos(pi*Y)*np.cos(omega*t) + 48*pi*A*np.sin(pi*X)**2*np.sin(pi*Y)**4*np.sin(omega*t)**2*np.cos(pi*Y) - 2*np.sin(pi*X)**2*np.sin(pi*Y)*np.cos(omega*t) + 2*np.sin(pi*X)**2*np.sin(pi*Y) + 32*np.sin(pi*X)*np.sin(pi*Y)**2*np.sin(omega*t)**2*np.cos(pi*X)*np.cos(pi*Y) - 16*np.sin(pi*X)*np.sin(omega*t)**2*np.cos(pi*X)*np.cos(pi*Y) + np.sin(pi*Y)*np.cos(omega*t) - np.sin(pi*Y))*np.sin(pi*Y))/(32*pi**2*A**2*np.sin(pi*X)**3*np.sin(pi*Y)**5*np.sin(omega*t)**2*np.cos(pi*X)*np.cos(pi*Y)*np.cos(omega*t) - 32*pi**2*A**2*np.sin(pi*X)**3*np.sin(pi*Y)**5*np.sin(omega*t)**2*np.cos(pi*X)*np.cos(pi*Y) - 32*pi*A*np.sin(pi*X)**2*np.sin(pi*Y)**3*np.sin(omega*t)**2*np.cos(pi*Y) + 16*pi*A*np.sin(pi*X)**2*np.sin(pi*Y)*np.sin(omega*t)**2*np.cos(pi*Y) - 2*pi*A*np.sin(pi*X)*np.sin(pi*Y)**2*np.cos(pi*X)*np.cos(omega*t) + 2*pi*A*np.sin(pi*X)*np.sin(pi*Y)**2*np.cos(pi*X) + 1)**3;
+		# sin bubble 
+		# return A*(-2*pi**3*A*(np.cos(2*omega*t) - 1)*(4*np.sin(pi*(X + 2*Y)) - np.sin(-pi*X + 2*pi*Y + omega*t) + np.sin(-pi*X + 2*pi*Y + 2*omega*t) + np.sin(pi*X - 2*pi*Y + omega*t) - np.sin(pi*X - 2*pi*Y + 2*omega*t) - np.sin(pi*X + 2*pi*Y - 2*omega*t) - np.sin(pi*X + 2*pi*Y - omega*t)- np.sin(pi*X + 2*pi*Y + omega*t) - np.sin(pi*X + 2*pi*Y + 2*omega*t))*np.sin(pi*X)**2*np.sin(pi*Y)**2*np.cos(pi*X) + omega**2*(np.sin(pi*X)**2*np.sin(pi*Y)**2 + 1)*(4*pi*A*np.sin(pi*X)**2*np.sin(pi*Y)*np.sin(omega*t)**2*np.cos(pi*Y) - 2*pi*A*np.sin(pi*X)*np.sin(pi*Y)**2*np.cos(pi*X)*np.cos(omega*t) + 2*pi*A*np.sin(pi*X)*np.sin(pi*Y)**2*np.cos(pi*X) + 1)**3*np.cos(omega*t) - pi**2*(4*pi*A*np.sin(pi*X)**2*np.sin(pi*Y)*np.sin(omega*t)**2*np.cos(pi*Y) + 1)*(4*np.sin(pi*(2*X + Y)) - np.sin(-2*pi*X + pi*Y + omega*t) + np.sin(-2*pi*X + pi*Y + 2*omega*t) + np.sin(2*pi*X - pi*Y + omega*t) - np.sin(2*pi*X - pi*Y + 2*omega*t) - np.sin(2*pi*X + pi*Y - 2*omega*t) - np.sin(2*pi*X + pi*Y - omega*t) - np.sin(2*pi*X + pi*Y + omega*t) - np.sin(2*pi*X + pi*Y + 2*omega*t))*np.sin(pi*Y))/(4*pi*A*np.sin(pi*X)**2*np.sin(pi*Y)*np.sin(omega*t)**2*np.cos(pi*Y) - 2*pi*A*np.sin(pi*X)*np.sin(pi*Y)**2*np.cos(pi*X)*np.cos(omega*t)+ 2*pi*A*np.sin(pi*X)*np.sin(pi*Y)**2*np.cos(pi*X) + 1)**3;
+
+	def pi_y_sourceFunc(self, X, Y, t):
+		A = self.A;
+		pi = np.pi;
+		omega = self.omega;
+		# return A*omega**2*np.cos(omega*t)/2;
+		# Poly bubble
+		return A*(1048576*A*X**2*Y**2*(X - 1)**2*(Y - 1)*(2*Y - 1)*(np.cos(omega*t) - 1)*(-16*X**3*Y**2*np.sin(omega*t)**2 + 24*X**3*Y*np.sin(omega*t)**2 - 8*X**3*np.sin(omega*t)**2 + 6*X**2*Y**3*np.cos(omega*t) - 6*X**2*Y**3 + 24*X**2*Y**2*np.sin(omega*t)**2 - 12*X**2*Y**2*np.cos(omega*t) + 12*X**2*Y**2 - 36*X**2*Y*np.sin(omega*t)**2 + 6*X**2*Y*np.cos(omega*t) - 6*X**2*Y + 12*X**2*np.sin(omega*t)**2 - 6*X*Y**3*np.cos(omega*t) + 6*X*Y**3 - 8*X*Y**2*np.sin(omega*t)**2 + 12*X*Y**2*np.cos(omega*t) - 12*X*Y**2 + 12*X*Y*np.sin(omega*t)**2 - 6*X*Y*np.cos(omega*t) + 6*X*Y - 4*X*np.sin(omega*t)**2 + Y**3*np.cos(omega*t) - Y**3 - 2*Y**2*np.cos(omega*t) + 2*Y**2 + Y*np.cos(omega*t) - Y) - 4096*X*(512*A*X**2*Y**2*(X - 1)*(Y - 1)**2*(np.cos(omega*t) - 1) + 512*A*X*Y**2*(X - 1)**2*(Y - 1)**2*(np.cos(omega*t) - 1) - 1)*(-6*X**3*Y**2*np.sin(omega*t)**2 + 6*X**3*Y*np.sin(omega*t)**2 - X**3*np.sin(omega*t)**2 + 4*X**2*Y**3*np.cos(omega*t) - 4*X**2*Y**3 + 12*X**2*Y**2*np.sin(omega*t)**2 - 6*X**2*Y**2*np.cos(omega*t) + 6*X**2*Y**2 - 12*X**2*Y*np.sin(omega*t)**2 + 2*X**2*Y*np.cos(omega*t) - 2*X**2*Y + 2*X**2*np.sin(omega*t)**2 - 6*X*Y**3*np.cos(omega*t) + 6*X*Y**3 - 6*X*Y**2*np.sin(omega*t)**2 + 9*X*Y**2*np.cos(omega*t) - 9*X*Y**2 + 6*X*Y*np.sin(omega*t)**2 - 3*X*Y*np.cos(omega*t) + 3*X*Y - X*np.sin(omega*t)**2 + 2*Y**3*np.cos(omega*t) - 2*Y**3 - 3*Y**2*np.cos(omega*t) + 3*Y**2 + Y*np.cos(omega*t) - Y) + omega**2*(2048*X**2*Y**2*(X - 1)**2*(Y - 1)**2*np.cos(2*omega*t) + np.cos(omega*t))*(2048*A*X**4*Y**3*np.sin(omega*t)**2 - 3072*A*X**4*Y**2*np.sin(omega*t)**2 + 1024*A*X**4*Y*np.sin(omega*t)**2 - 1024*A*X**3*Y**4*np.cos(omega*t) + 1024*A*X**3*Y**4 - 4096*A*X**3*Y**3*np.sin(omega*t)**2 + 2048*A*X**3*Y**3*np.cos(omega*t) - 2048*A*X**3*Y**3 + 6144*A*X**3*Y**2*np.sin(omega*t)**2 - 1024*A*X**3*Y**2*np.cos(omega*t) + 1024*A*X**3*Y**2 - 2048*A*X**3*Y*np.sin(omega*t)**2 + 1536*A*X**2*Y**4*np.cos(omega*t) - 1536*A*X**2*Y**4 + 2048*A*X**2*Y**3*np.sin(omega*t)**2 - 3072*A*X**2*Y**3*np.cos(omega*t) + 3072*A*X**2*Y**3 - 3072*A*X**2*Y**2*np.sin(omega*t)**2 + 1536*A*X**2*Y**2*np.cos(omega*t) - 1536*A*X**2*Y**2 + 1024*A*X**2*Y*np.sin(omega*t)**2 - 512*A*X*Y**4*np.cos(omega*t) + 512*A*X*Y**4 + 1024*A*X*Y**3*np.cos(omega*t) - 1024*A*X*Y**3 - 512*A*X*Y**2*np.cos(omega*t) + 512*A*X*Y**2 + 1)**3)/(2*(2048*A*X**4*Y**3*np.sin(omega*t)**2 - 3072*A*X**4*Y**2*np.sin(omega*t)**2 + 1024*A*X**4*Y*np.sin(omega*t)**2 - 1024*A*X**3*Y**4*np.cos(omega*t) + 1024*A*X**3*Y**4 - 4096*A*X**3*Y**3*np.sin(omega*t)**2 + 2048*A*X**3*Y**3*np.cos(omega*t) - 2048*A*X**3*Y**3 + 6144*A*X**3*Y**2*np.sin(omega*t)**2 - 1024*A*X**3*Y**2*np.cos(omega*t) + 1024*A*X**3*Y**2 - 2048*A*X**3*Y*np.sin(omega*t)**2 + 1536*A*X**2*Y**4*np.cos(omega*t) - 1536*A*X**2*Y**4 + 2048*A*X**2*Y**3*np.sin(omega*t)**2 - 3072*A*X**2*Y**3*np.cos(omega*t) + 3072*A*X**2*Y**3 - 3072*A*X**2*Y**2*np.sin(omega*t)**2 + 1536*A*X**2*Y**2*np.cos(omega*t) - 1536*A*X**2*Y**2 + 1024*A*X**2*Y*np.sin(omega*t)**2 - 512*A*X*Y**4*np.cos(omega*t) + 512*A*X*Y**4 + 1024*A*X*Y**3*np.cos(omega*t) - 1024*A*X*Y**3 - 512*A*X*Y**2*np.cos(omega*t) + 512*A*X*Y**2 + 1)**3);
+		# Asymmetric bubble
+		# return A*(16*pi**3*A*(np.cos(omega*t) - 1)*(64*pi*A*np.sin(pi*X)**4*np.sin(pi*Y)**4*np.sin(omega*t)**2*np.cos(pi*Y)*np.cos(omega*t) - 64*pi*A*np.sin(pi*X)**4*np.sin(pi*Y)**4*np.sin(omega*t)**2*np.cos(pi*Y) - 48*pi*A*np.sin(pi*X)**2*np.sin(pi*Y)**4*np.sin(omega*t)**2*np.cos(pi*Y)*np.cos(omega*t) + 48*pi*A*np.sin(pi*X)**2*np.sin(pi*Y)**4*np.sin(omega*t)**2*np.cos(pi*Y) - 2*np.sin(pi*X)**2*np.sin(pi*Y)*np.cos(omega*t) + 2*np.sin(pi*X)**2*np.sin(pi*Y) + 32*np.sin(pi*X)*np.sin(pi*Y)**2*np.sin(omega*t)**2*np.cos(pi*X)*np.cos(pi*Y) - 16*np.sin(pi*X)*np.sin(omega*t)**2*np.cos(pi*X)*np.cos(pi*Y) + np.sin(pi*Y)*np.cos(omega*t) - np.sin(pi*Y))*np.sin(pi*X)**2*np.sin(pi*Y)**2*np.cos(pi*Y) + omega**2*(8*np.sin(pi*X)**2*np.sin(2*pi*Y)**2*np.cos(2*omega*t) + np.cos(omega*t))*(32*pi**2*A**2*np.sin(pi*X)**3*np.sin(pi*Y)**5*np.sin(omega*t)**2*np.cos(pi*X)*np.cos(pi*Y)*np.cos(omega*t) - 32*pi**2*A**2*np.sin(pi*X)**3*np.sin(pi*Y)**5*np.sin(omega*t)**2*np.cos(pi*X)*np.cos(pi*Y) - 32*pi*A*np.sin(pi*X)**2*np.sin(pi*Y)**3*np.sin(omega*t)**2*np.cos(pi*Y) + 16*pi*A*np.sin(pi*X)**2*np.sin(pi*Y)*np.sin(omega*t)**2*np.cos(pi*Y) - 2*pi*A*np.sin(pi*X)*np.sin(pi*Y)**2*np.cos(pi*X)*np.cos(omega*t) + 2*pi*A*np.sin(pi*X)*np.sin(pi*Y)**2*np.cos(pi*X) + 1)**3 - 16*pi**2*(2*pi*A*(np.cos(omega*t) - 1)*np.sin(pi*X)*np.sin(pi*Y)**2*np.cos(pi*X) - 1)*(48*pi*A*np.sin(pi*X)**2*np.sin(pi*Y)**6*np.sin(omega*t)**2*np.cos(pi*X)*np.cos(omega*t) - 48*pi*A*np.sin(pi*X)**2*np.sin(pi*Y)**6*np.sin(omega*t)**2*np.cos(pi*X) - 40*pi*A*np.sin(pi*X)**2*np.sin(pi*Y)**4*np.sin(omega*t)**2*np.cos(pi*X)*np.cos(omega*t) + 40*pi*A*np.sin(pi*X)**2*np.sin(pi*Y)**4*np.sin(omega*t)**2*np.cos(pi*X) - 32*np.sin(pi*X)*np.sin(pi*Y)**4*np.sin(omega*t)**2 + 32*np.sin(pi*X)*np.sin(pi*Y)**2*np.sin(omega*t)**2 - 4*np.sin(pi*X)*np.sin(omega*t)**2 + np.sin(pi*Y)*np.cos(pi*X)*np.cos(pi*Y)*np.cos(omega*t) - np.sin(pi*Y)*np.cos(pi*X)*np.cos(pi*Y))*np.sin(pi*X))/(2*(32*pi**2*A**2*np.sin(pi*X)**3*np.sin(pi*Y)**5*np.sin(omega*t)**2*np.cos(pi*X)*np.cos(pi*Y)*np.cos(omega*t) - 32*pi**2*A**2*np.sin(pi*X)**3*np.sin(pi*Y)**5*np.sin(omega*t)**2*np.cos(pi*X)*np.cos(pi*Y) - 32*pi*A*np.sin(pi*X)**2*np.sin(pi*Y)**3*np.sin(omega*t)**2*np.cos(pi*Y) + 16*pi*A*np.sin(pi*X)**2*np.sin(pi*Y)*np.sin(omega*t)**2*np.cos(pi*Y) - 2*pi*A*np.sin(pi*X)*np.sin(pi*Y)**2*np.cos(pi*X)*np.cos(omega*t) + 2*pi*A*np.sin(pi*X)*np.sin(pi*Y)**2*np.cos(pi*X) + 1)**3);
+		# sin bubble
+		# return A*(-4*pi**3*A*(np.cos(omega*t) - 1)*(4*np.sin(pi*(2*X + Y)) - np.sin(-2*pi*X + pi*Y + omega*t) + np.sin(-2*pi*X + pi*Y + 2*omega*t) + np.sin(2*pi*X - pi*Y + omega*t) - np.sin(2*pi*X - pi*Y + 2*omega*t) - np.sin(2*pi*X + pi*Y - 2*omega*t) - np.sin(2*pi*X + pi*Y - omega*t) - np.sin(2*pi*X + pi*Y + omega*t) - np.sin(2*pi*X + pi*Y + 2*omega*t))*np.sin(pi*X)**2*np.sin(pi*Y)**2*np.cos(pi*Y) + omega**2*(8*np.sin(pi*X)**2*np.sin(pi*Y)**2*np.cos(2*omega*t) + np.cos(omega*t))*(4*pi*A*np.sin(pi*X)**2*np.sin(pi*Y)*np.sin(omega*t)**2*np.cos(pi*Y) - 2*pi*A*np.sin(pi*X)*np.sin(pi*Y)**2*np.cos(pi*X)*np.cos(omega*t) + 2*pi*A*np.sin(pi*X)*np.sin(pi*Y)**2*np.cos(pi*X) + 1)**3 + 2*pi**2*(2*pi*A*(np.cos(omega*t) - 1)*np.sin(pi*X)*np.sin(pi*Y)**2*np.cos(pi*X) - 1)*(4*np.sin(pi*(X + 2*Y)) - np.sin(-pi*X + 2*pi*Y + omega*t) + np.sin(-pi*X + 2*pi*Y + 2*omega*t) + np.sin(pi*X - 2*pi*Y + omega*t) - np.sin(pi*X - 2*pi*Y + 2*omega*t) - np.sin(pi*X + 2*pi*Y - 2*omega*t) - np.sin(pi*X + 2*pi*Y - omega*t) - np.sin(pi*X + 2*pi*Y + omega*t) - np.sin(pi*X + 2*pi*Y + 2*omega*t))*np.sin(pi*X))/(2*(4*pi*A*np.sin(pi*X)**2*np.sin(pi*Y)*np.sin(omega*t)**2*np.cos(pi*Y) - 2*pi*A*np.sin(pi*X)*np.sin(pi*Y)**2*np.cos(pi*X)*np.cos(omega*t) + 2*pi*A*np.sin(pi*X)*np.sin(pi*Y)**2*np.cos(pi*X) + 1)**3);
+
+	def phi_x_exactFunc(self, X, Y, t):
+		A = self.A;
+		pi = np.pi;
+		omega = self.omega;
+		return 256*A*X**2*Y**2*(1 - X)**2*(1 - Y)**2*(1 - np.cos(omega*t)) + A*(1 - np.cos(omega*t)) + X;
+
+	def phi_y_exactFunc(self, X, Y, t):
+		A = self.A;
+		pi = np.pi;
+		omega = self.omega;
+		return 256*A*X**2*Y**2*(1 - X)**2*(1 - Y)**2*(1 - np.cos(2*omega*t)) + A*(1 - np.cos(omega*t))/2 + Y;
+
+	def u_x_exactFunc(self, X, Y, t):
+		A = self.A;
+		pi = np.pi;
+		omega = self.omega;
+		return 256*A*X**2*Y**2*omega*(1 - X)**2*(1 - Y)**2*np.sin(omega*t) + A*omega*np.sin(omega*t);
+
+	def u_y_exactFunc(self, X, Y, t):
+		A = self.A;
+		pi = np.pi;
+		omega = self.omega;
+		return 512*A*X**2*Y**2*omega*(1 - X)**2*(1 - Y)**2*np.sin(2*omega*t) + A*omega*np.sin(omega*t)/2;
+
+	def gradx_phi_x_exactFunc(self, X, Y, t):
+		A = self.A;
+		pi = np.pi;
+		omega = self.omega;
+		return 256*A*X**2*Y**2*(1 - Y)**2*(1 - np.cos(omega*t))*(2*X - 2) + 512*A*X*Y**2*(1 - X)**2*(1 - Y)**2*(1 - np.cos(omega*t)) + 1;
+
+	def grady_phi_x_exactFunc(self, X, Y, t):
+		A = self.A;
+		pi = np.pi;
+		omega = self.omega;
+		return 256*A*X**2*Y**2*(1 - X)**2*(1 - np.cos(omega*t))*(2*Y - 2) + 512*A*X**2*Y*(1 - X)**2*(1 - Y)**2*(1 - np.cos(omega*t));
+
+	def gradx_phi_y_exactFunc(self, X, Y, t):
+		A = self.A;
+		pi = np.pi;
+		omega = self.omega;
+		return 256*A*X**2*Y**2*(1 - Y)**2*(1 - np.cos(2*omega*t))*(2*X - 2) + 512*A*X*Y**2*(1 - X)**2*(1 - Y)**2*(1 - np.cos(2*omega*t));
+
+	def grady_phi_y_exactFunc(self, X, Y, t):
+		A = self.A;
+		pi = np.pi;
+		omega = self.omega;
+		return 256*A*X**2*Y**2*(1 - X)**2*(1 - np.cos(2*omega*t))*(2*Y - 2) + 512*A*X**2*Y*(1 - X)**2*(1 - Y)**2*(1 - np.cos(2*omega*t)) + 1;
+
 
 
 # class test():

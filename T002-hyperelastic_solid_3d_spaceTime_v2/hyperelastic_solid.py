@@ -307,10 +307,10 @@ class hyperelasticSolid3DSpaceTimeSolver():
 		ax2.set_yscale('log');
 		ax3.set_yscale('log');
 		ax4.set_yscale('log');
-		ax1.set_ylim([1e-18, 1e-14]);
-		ax2.set_ylim([1e-18, 1e-14]);
-		ax3.set_ylim([1e-16, 1e-12]);
-		ax4.set_ylim([1e-18, 1e-14]);
+		ax1.set_ylim([1e-16, 1e-10]);
+		ax2.set_ylim([1e-16, 1e-10]);
+		ax3.set_ylim([1e-13, 1e-8]);
+		ax4.set_ylim([1e-16, 1e-10]);
 		ax0.grid(True);
 		ax1.grid(True);
 		ax2.grid(True);
@@ -528,7 +528,7 @@ class hyperelasticSolid3DSpaceTimeSolver():
 			self.postPlot(soln, savePlots = savePlots, conservation_error = True, skip_frames = 20);
 		return soln;
 
-	def postPlot(self, soln: Solution, savePlots = False, skip_frames = 1, conservation_error = False):
+	def postPlot(self, soln: Solution, savePlots = False, skip_frames = 1, conservation_error = True):
 		msh = soln.mesh;
 		sem = SEM3DspaceTime(msh);
 		psi0 = sem.k_formBasis(0, msh.xi_hiDOP, msh.eta_hiDOP, msh.tau_hiDOP);
@@ -641,8 +641,8 @@ class hyperelasticSolid3DSpaceTimeSolver():
 
 		# Create animation
 		print("Creating flowmap animation...")
-		anim = FuncAnimation(fig, update_frame, frames = phi_x_r.shape[0], interval = 50, repeat = True);
-		if savePlots: anim.save('%s/%s_%ix%ix%i_dt%0.5f_p_xy%i_p_t%i_p_hiDOP%i.mp4'%(self.figAnimSaveDir, self.case_defObj.name, self.N, self.M, self.Ndt, self.T, self.p_xy, self.p_t, self.p_hiDOP), fps = 24, dpi = 300, writer = 'ffmpeg');
+		# anim = FuncAnimation(fig, update_frame, frames = phi_x_r.shape[0], interval = 50, repeat = True);
+		# if savePlots: anim.save('%s/%s_%ix%ix%i_dt%0.5f_p_xy%i_p_t%i_p_hiDOP%i.mp4'%(self.figAnimSaveDir, self.case_defObj.name, self.N, self.M, self.Ndt, self.T, self.p_xy, self.p_t, self.p_hiDOP), fps = 24, dpi = 300, writer = 'ffmpeg');
 
 		# fig2 = plt.figure();
 		# ax2 = fig2.add_subplot(111);
