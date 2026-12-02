@@ -744,3 +744,175 @@ class mms_poly():
 	# 	return dx_xi, dx_eta, dy_xi, dy_eta, dt_tau;
 
 			
+
+
+class standingWave():
+	# Linear standing gravity wave in a closed rectangular tank (inviscid, weakly compressible).
+	#
+	# Tank [0, L] x [0, h] with free-slip walls and bottom and a free surface (zero gauge
+	# pressure) on top. The wave is the n-th sloshing mode, k = n*pi/L, so that the walls are
+	# antinodes. Linear (Airy) theory:
+	#   eta(x, t) = a cos(k x) sin(omega t),     omega^2 = g k tanh(k h)
+	#   velocity potential  Phi = (a omega/k) cosh(k Y)/sinh(k h) cos(k x) cos(omega t)
+	# (Y measured from the bottom). The run starts at the zero crossing t = 0: flat surface,
+	# hydrostatic pressure (exactly, at linear order) and the velocity grad Phi, so the reference
+	# configuration is the undeformed rectangle and no initial displacement is needed.
+	#
+	# Hydrostatic start as in T004's waveTank: the solver's pressure is
+	#   P_W = P_ambient(X) + P_ref*((rho0/J)^gamma - rho0^gamma),
+	# with the pre-stress P_ambientFunc = rho_w g (h - Y), so the column is in exact equilibrium
+	# at J = 1 (no settling, no start-up acoustic wave apart from the O(Mach^2) mismatch between
+	# the incompressible initial velocity and the compressible model).
+	#
+	# Benchmark quantities: the period (vs omega_0 above, or the compressible omega_c below),
+	# the absence of amplitude decay (inviscid), conservation of the total energy
+	# K + W + gravity, and, at larger ka, the amplitude-dependent frequency shift
+	# (Penney & Price 1952; Tadjbakhsh & Keller 1960).
+	def __init__(self, wavelength = 2.0, n_mode = 2, h = 1.0, steepness = 0.1, n_dt_per_period = 600, c0_factor = 10.0):
+		self.name = 'standingWave';
+		self.h = h;
+		self.g = 1.0;
+		self.rho_w = 1.0;
+		self.wavelength = wavelength;
+		self.n_mode = n_mode;
+		self.L = n_mode*wavelength/2;			# k L = n pi: walls are antinodes
+		self.X0 = [0., self.L];
+		self.X1 = [0., self.h];
+		self.k = 2*np.pi/wavelength;
+		self.steepness = steepness;			# ka
+		self.a = steepness/self.k;
+		self.omega0 = np.sqrt(self.g*self.k*np.tanh(self.k*self.h));
+		self.period = 2*np.pi/self.omega0;
+		# Weakly compressible water (Tait-like), c0 = sqrt(gamma P_ref/rho_w) = c0_factor sqrt(g h)
+		self.gamma = 7.0;
+		self.c0_factor = c0_factor;
+		self.c0 = c0_factor*np.sqrt(self.g*self.h);
+		self.P_ref = self.rho_w*self.c0**2/self.gamma;
+		self.P_ambient = 0.0;				# gauge pressure at the free surface
+		self.omega_c = self.compressibleOmega();
+		# Slab time step: the lagged pressure limits the fixed-point iteration to an acoustic
+		# CFL c0 dt/dx_min below ~1 (dx_min ~ 0.28 h_e for p = 3). 600 slabs per period gives
+		# ~0.86 for 0.25 x 0.25 elements, p = 3 and the defaults (cf. T004 waveTank).
+		self.T = self.period/n_dt_per_period;
+		self.nonlinear_tol = 1e-8;			# 1e-10 is below the round-off floor of the det J residual at this P_ref
+		self.mapping_parms = (0.,);
+		self.gravity_x = 0.;
+		self.gravity_y = self.g;				# this solver's convention: gravity_y > 0 points in -y
+		self.BC_L_x = 'essential';
+		self.BC_R_x = 'essential';
+		self.BC_B_x = 'natural';
+		self.BC_T_x = 'natural';
+		self.BC_L_y = 'natural';
+		self.BC_R_y = 'natural';
+		self.BC_B_y = 'essential';
+		self.BC_T_y = 'natural';
+
+	def compressibleOmega(self):
+		# Gravity wave on a homogeneous compressible layer: the potential obeys the wave equation,
+		# Phi ~ cosh(m Y), m^2 = k^2 - omega^2/c0^2, and the free-surface condition gives
+		# omega^2 = g m tanh(m h). Fixed-point iteration from omega0 (the correction is O((omega/(c0 k))^2)).
+		# The hydrostatic pre-stress adds corrections of the same order g h/c0^2, so treat
+		# |omega_c - omega0| as the size of the compressibility effect, not an exact target.
+		w = self.omega0;
+		for _ in range(50):
+			m = np.sqrt(self.k**2 - w**2/self.c0**2);
+			w = np.sqrt(self.g*m*np.tanh(m*self.h));
+		return w;
+
+	def Phi(self, xi, eta, tau, X0, X1, T, Kx, Ky, c, i, j):
+		x = X0[0] + ((X0[1] - X0[0])/Kx)*(i + (xi + 1)/2);
+		y = X1[0] + ((X1[1] - X1[0])/Ky)*(j + (eta + 1)/2);
+		t = T*(1 + tau)/2;
+		return x, y, t;
+
+	def dPhi(self, xi, eta, tau, X0, X1, T, Kx, Ky, c, i, j):
+		dx_xi = ((X0[1] - X0[0])/Kx)/2*np.ones_like(xi);
+		dx_eta = np.zeros_like(xi);
+		dy_xi = np.zeros_like(xi);
+		dy_eta = ((X1[1] - X1[0])/Ky)/2*np.ones_like(xi);
+		dt_tau = T/2*np.ones_like(xi);
+		return dx_xi, dx_eta, dy_xi, dy_eta, dt_tau;
+
+	def rho0Func(self, x, y):
+		return self.rho_w*np.ones_like(x);
+
+	def P_ambientFunc(self, x, y):
+		# reference (hydrostatic) pressure as a function of the label
+		return self.P_ambient + self.rho_w*self.g*(self.h - y);
+
+	# initial velocity = grad Phi at t = 0 (labels = positions at t = 0)
+	def u_x0Func(self, x, y):
+		return -self.a*self.omega0*np.cosh(self.k*y)/np.sinh(self.k*self.h)*np.sin(self.k*x);
+
+	def u_y0Func(self, x, y):
+		return self.a*self.omega0*np.sinh(self.k*y)/np.sinh(self.k*self.h)*np.cos(self.k*x);
+
+	def pi_x0Func(self, x, y):
+		return np.zeros_like(x);
+
+	def pi_y0Func(self, x, y):
+		return np.zeros_like(x);
+
+	# Essential BCs (walls, bottom): zero normal displacement increment
+	def u_x_L_Func(self, y, t):
+		return np.zeros_like(t[..., 1:]);
+
+	def u_x_R_Func(self, y, t):
+		return np.zeros_like(t[..., 1:]);
+
+	def u_y_B_Func(self, x, t):
+		return np.zeros_like(t[..., 1:]);
+
+	def pi_x_sourceFunc(self, X, Y, t):
+		return np.zeros_like(X);
+
+	def pi_y_sourceFunc(self, X, Y, t):
+		return np.zeros_like(X);
+
+	def surfaceElevation(self, x, t, omega = None):
+		# linear theory, for comparison
+		return self.a*np.cos(self.k*x)*np.sin((self.omega0 if omega is None else omega)*t);
+
+
+class Reyleigh_Taylor_instab_v2(Reyleigh_Taylor_instab):
+	"""
+	Rayleigh-Taylor instability as Reyleigh_Taylor_instab (same fluids, interface, gravity, BCs, [0, 0.5] x [0, 2] bounding box), but the
+	top free surface starts as a convex (domed) meniscus instead of flat:
+		Y(x) = 2 - d*((x - 0.25)/0.25)^2,   d = tan(alpha)/8,
+	i.e. the surface is at y = 2 in the middle and d lower at the walls, where it makes the angle alpha with the horizontal
+	(contact angle 90 + alpha degrees through the liquid). No surface tension, so the dome is not in equilibrium and collapses under gravity.
+	Mapping: x = r, y = s*Y(r)/2 for the uniform reference grid (r, s) in [0, 0.5] x [0, 2]. It is quadratic in r and linear in s, so the
+	GLL interpolant of the mapping is exact for p_xy >= 2 (det J = 1 at t = 0 to round-off).
+	"""
+	def __init__(self, alpha_deg = 30.):
+		super().__init__();
+		self.name = 'RT_instability_v2';
+		self.alpha_deg = alpha_deg;
+		self.d_meniscus = np.tan(np.deg2rad(alpha_deg))/8;
+
+	def surfaceHeight(self, x):
+		xc, hw = 0.5*(self.X0[0] + self.X0[1]), 0.5*(self.X0[1] - self.X0[0]);
+		return self.X1[1] - self.d_meniscus*((x - xc)/hw)**2;
+
+	def dsurfaceHeight(self, x):
+		xc, hw = 0.5*(self.X0[0] + self.X0[1]), 0.5*(self.X0[1] - self.X0[0]);
+		return -2*self.d_meniscus*(x - xc)/hw**2;
+
+	def Phi(self, xi, eta, tau, X0, X1, T, Kx, Ky, c, i, j):
+		q = T*(1 + tau)/2;
+		r = X0[0] + ((X0[1] - X0[0])/Kx)*(i + (xi + 1)/2);
+		s = X1[0] + ((X1[1] - X1[0])/Ky)*(j + (eta + 1)/2);
+		x = r;
+		y = s*self.surfaceHeight(r)/X1[1];
+		return x, y, q;
+
+	def dPhi(self, xi, eta, tau, X0, X1, T, Kx, Ky, c, i, j):
+		r = X0[0] + ((X0[1] - X0[0])/Kx)*(i + (xi + 1)/2);
+		s = X1[0] + ((X1[1] - X1[0])/Ky)*(j + (eta + 1)/2);
+		hx, hy = (X0[1] - X0[0])/Kx/2, (X1[1] - X1[0])/Ky/2;
+		dx_xi = hx*np.ones_like(r);
+		dx_eta = np.zeros_like(r);
+		dy_xi = s*self.dsurfaceHeight(r)/X1[1]*hx;
+		dy_eta = self.surfaceHeight(r)/X1[1]*hy;
+		dt_tau = T/2*np.ones_like(r);
+		return dx_xi, dx_eta, dy_xi, dy_eta, dt_tau;
