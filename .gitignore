@@ -8,3 +8,8 @@ __pycache__/*
 *.log
 *.png
 *.txt
+*.npz
+*.tex
+run_*
+plot_*
+animate_*

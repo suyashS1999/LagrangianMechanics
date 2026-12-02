@@ -166,6 +166,14 @@ class SEM3DspaceTime():
 		nloc = nx * ny * nt;
 		nelem = N * M;
 
+		# Periodicity in xi (e.g. the angular direction of an O-grid): the right
+		# face of element column N-1 is glued to the left face of column 0. The
+		# constraints act on time increments (phi^k - phi^{k-1}), so a constant
+		# offset between the glued faces (periodic channel) is also allowed.
+		periodic_x = (BC_L == 'periodic') or (BC_R == 'periodic');
+		if periodic_x and not (BC_L == 'periodic' and BC_R == 'periodic'):
+			raise ValueError("Periodicity in xi requires BC_L = BC_R = 'periodic'.");
+
 		# -------------------------------------------------
 		# Helpers (vectorised local/global indexing)
 		# -------------------------------------------------
@@ -178,15 +186,15 @@ class SEM3DspaceTime():
 		# =================================================
 		# (1) X-direction interfaces
 		# =================================================
-		n = np.arange(N-1);
+		n = np.arange(N if periodic_x else N-1);
 		m = np.arange(M);
 		j = np.arange(ny);
 		k = np.arange(nt);
 
 		n_, m_, j_, k_ = np.meshgrid(n, m, j, k, indexing='ij');
 
-		g1_x_ = gid(n_,   m_, pxy, j_, k_);   # right face
-		g2_x_ = gid(n_+1, m_, 0,   j_, k_);   # left face
+		g1_x_ = gid(n_,         m_, pxy, j_, k_);   # right face
+		g2_x_ = gid((n_+1) % N, m_, 0,   j_, k_);   # left face (wraps to column 0 if periodic)
 
 		g1_x = g1_x_[:, :, :, 1:].ravel();
 		g2_x = g2_x_[:, :, :, 1:].ravel();
@@ -211,10 +219,19 @@ class SEM3DspaceTime():
 		g1_y_b = gid(n_, m_,   i_, pxy, k_);   # top face
 		g2_y_b = gid(n_, m_+1, i_, 0,   k_);   # bottom face
 
-		g1_y = np.concatenate((g1_y_[:, :, :, 1:].ravel(), g1_y_b[:, :, :, 1:].ravel()));
-		g2_y = np.concatenate((g2_y_[:, :, :, 1:].ravel(), g2_y_b[:, :, :, 1:].ravel()));
-		g3_y = np.concatenate((g1_y_[:, :, :, 0:-1].ravel(), g1_y_b[:, :, :, 0:-1].ravel()));
-		g4_y = np.concatenate((g2_y_[:, :, :, 0:-1].ravel(), g2_y_b[:, :, :, 0:-1].ravel()));
+		if periodic_x:
+			# The right corner of column N-1 is the left corner of column 0, which
+			# is already linked through column 0's i = 0 constraint; linking it
+			# again would close a cycle and make the multipliers non-unique.
+			g1_y = g1_y_[:, :, :, 1:].ravel();
+			g2_y = g2_y_[:, :, :, 1:].ravel();
+			g3_y = g1_y_[:, :, :, 0:-1].ravel();
+			g4_y = g2_y_[:, :, :, 0:-1].ravel();
+		else:
+			g1_y = np.concatenate((g1_y_[:, :, :, 1:].ravel(), g1_y_b[:, :, :, 1:].ravel()));
+			g2_y = np.concatenate((g2_y_[:, :, :, 1:].ravel(), g2_y_b[:, :, :, 1:].ravel()));
+			g3_y = np.concatenate((g1_y_[:, :, :, 0:-1].ravel(), g1_y_b[:, :, :, 0:-1].ravel()));
+			g4_y = np.concatenate((g2_y_[:, :, :, 0:-1].ravel(), g2_y_b[:, :, :, 0:-1].ravel()));
 
 		# =================================================
 		# Combine all constraints
@@ -290,7 +307,11 @@ class SEM3DspaceTime():
 			n_, m_, i_, k_ = np.meshgrid(n, m, i, k, indexing='ij');
 
 			g1_B = gid(n_, m_, i_, 0, k_);
-			if not BC_R == 'essential' and not BC_L == 'essential':
+			if periodic_x:
+				# Last corner coincides with the first one; it is covered by i = 0 of column 0.
+				g1_B1 = g1_B[:, :, :, 1:].ravel();
+				g1_B2 = g1_B[:, :, :, 0:-1].ravel();
+			elif not BC_R == 'essential' and not BC_L == 'essential':
 				g1_B_b = gid(n[-1], m[-1], pxy, 0, k);
 				g1_B1 = np.concatenate((g1_B[:, :, :, 1:].ravel(), g1_B_b[1:].ravel()));
 				g1_B2 = np.concatenate((g1_B[:, :, :, 0:-1].ravel(), g1_B_b[0:-1].ravel()));
@@ -315,9 +336,13 @@ class SEM3DspaceTime():
 			n_, m_, i_, k_ = np.meshgrid(n, m, i, k, indexing='ij');
 
 			g1_T = gid(n_, m_, i_, pxy, k_);
-			g1_T_b = gid(n[-1], m[-1], pxy, pxy, k);
-			g1_T1 = np.concatenate((g1_T[:, :, :, 1:].ravel(), g1_T_b[1:].ravel()));
-			g1_T2 = np.concatenate((g1_T[:, :, :, 0:-1].ravel(), g1_T_b[0:-1].ravel()));
+			if periodic_x:
+				g1_T1 = g1_T[:, :, :, 1:].ravel();
+				g1_T2 = g1_T[:, :, :, 0:-1].ravel();
+			else:
+				g1_T_b = gid(n[-1], m[-1], pxy, pxy, k);
+				g1_T1 = np.concatenate((g1_T[:, :, :, 1:].ravel(), g1_T_b[1:].ravel()));
+				g1_T2 = np.concatenate((g1_T[:, :, :, 0:-1].ravel(), g1_T_b[0:-1].ravel()));
 			n_constraints = g1_T1.shape[0];
 			rows_T = np.repeat(np.arange(n_constraints), 2);
 			cols_T = np.empty(2 * n_constraints, dtype = int);
